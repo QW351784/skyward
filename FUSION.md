@@ -82,12 +82,12 @@ crates/skyward/src/ui.rs
 | 主机测试 | `cargo test --locked -p skyward-ui` | 523 通过 / 0 失败（新增恢复锁 6 项、模块解析 1 项、刷机队列 2 项） |
 | Android 目标编译 | `cargo check -p skyward --target aarch64-linux-android`（NDK r29） | 通过 |
 | 静态检查 | `cargo clippy --locked -p skyward-ui --all-targets -- -D warnings`、`cargo clippy --locked -p skyward --target aarch64-linux-android -- -D warnings` | 通过 |
-| 完整镜像 | GitHub Actions `Build` 工作流（arm64-v8a，platform 30） | 见 fork 的 Actions |
+| 完整镜像 | GitHub Actions `Build` 工作流（arm64-v8a，platform 30），手动指定 `socrates` | 通过：run 51915488099 的 Lint and test、Build the recovery service and the packer、Recovery for socrates 全部 success，产物 `skyward-fbf28da-socrates-OS3.0.304.0.WMKCNXM.zip`（内含 100 MiB recovery.img） |
 
 ## 4. 已知限制（上机前请先读）
 
 1. **恢复模式锁是访问门槛，不是加密保险库**。它和 OrangeFox 的 lockscreen 一样存放于 `/metadata/skyward.json`：恢复出厂/擦除 metadata 后锁会消失；4–8 位 PIN 的熵有限，4096 轮加盐哈希只能提高离线猜解的代价，不能防御拿到分区镜像后的暴力枚举。忘记 PIN 只能擦除 metadata（或恢复出厂）解决。
 2. **模块启停需要可写的 `/data` 挂载**。若数据分区只读或未解密，页面会提示原因（锁定时「请先解密数据分区」，写入失败时显示原始错误）。模块的删除仍可通过文件管理器完成，本轮有意不提供一键删除以免误操作。
 3. **刷机队列不绕过交互步骤**：队列里若混入镜像包（要手动选分区）或脚本包（要滑动确认脚本），仍会停在对应确认处等待操作；失败、拒绝或用户取消会立即停止队列，剩余包保留在队列中。
-4. **尚未在真机运行**：云电脑上完成的是主机测试、`cargo check`/clippy 与 Android 目标类型检查；PIN 键盘手感、分栏模式下锁屏页、`/data` 可写性需要在具体机型上验收。
+4. **尚未在真机运行**：云电脑上完成的是主机测试、clippy、Android 目标检查，以及 CI 里 socrates 的完整镜像打包（全部通过）；但镜像没有刷入真机，PIN 键盘手感、分栏模式下锁屏页、`/data` 可写性需要在具体机型上验收。
 5. 上游 Skyward 的 `v0.6.1` 本身仍没有 K70（vermeer）官方机型包；本 fork 的 fusion 功能对 Skyward 支持的机型生效，K70 仍需机型树适配后才谈得上刷入。

@@ -75,7 +75,7 @@ impl App {
                 if self.state.lock.as_ref().is_some_and(|gate| gate.accepts(&code)) {
                     self.state.locked = false;
                     self.state.gate = GateInput::default();
-                    while self.screen() == Screen::Lock {
+                    while self.stack.len() > 1 && self.screen() == Screen::Lock {
                         self.stack.pop();
                     }
                     self.settle_page();
