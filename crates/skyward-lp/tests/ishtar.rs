@@ -339,5 +339,5 @@ fn growing_a_partition_writes_only_its_slot_and_stops_at_its_room() {
     assert_eq!(after_a.partitions, before_a.partitions, "slot a is left as it was");
     assert_eq!(after_c.partitions, before_c.partitions, "the other metadata is left as it was");
     assert!(format!("{again:#}").contains("no room to grow"), "{again:#}");
-    assert_eq!(read(&path, 1).is_err(), true, "the temporary super is gone");
+    assert!(read(&path, 1).is_err(), "the temporary super is gone");
 }
