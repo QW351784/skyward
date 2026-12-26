@@ -1,0 +1,54 @@
+# Redmi K30 Pro, codename lmi (sm8250). A-only, no A/B slots: one physical
+# `super` partition holds system/system_ext/product/vendor/odm; userdata is
+# F2FS with file-based FBE and metadata encryption keyed in /metadata.
+#
+# The LineageOS kernel builds the FTS touchscreen (FTS_MI, touch feature)
+# and EROFS into itself; no partition carries kernel modules, so none are
+# loaded.
+#
+# Sources:
+#   LineageOS/android_device_xiaomi_lmi, lineage-23.2
+#   LineageOS/android_device_xiaomi_sm8250-common, lineage-23.2
+#   LineageOS/android_kernel_xiaomi_sm8250, lineage-23.2
+#   recovery.fstab from the LineageOS 23.2 20261223 recovery image
+
+[device]
+codename = "lmi"
+brand = "Redmi"
+model = "REDMI K30 Pro"
+ab = false
+soc = { hans = "高通骁龙 865", hant = "高通驍龍 865", en = "Qualcomm Snapdragon 865" }
+os_version_prop = "ro.mi.os.version.incremental"
+
+[display]
+# 1080 x 2400 (20:9), 440 dpi; backlight max 2047 as TeamWin sets.
+width = 1080
+height = 2400
+density = 440
+diagonal = 6.67
+backlight_normal_max = 2047
+start_brightness = 0.6
+
+[modules]
+# Touch (fts_mi, xiaomi_touchfeature), display and EROFS are built into the kernel.
+sources = []
+load = []
+
+[partitions]
+protected = ["sda", "sdb", "sdc", "sdd", "sde", "sdf"]
+writable = [
+    "super", "boot", "recovery", "cache", "userdata", "metadata", "misc",
+    "vbmeta", "vbmeta_system", "dtbo",
+]
+
+[backup]
+efs = ["modemst1", "modemst2", "fsg", "fsc", "persist"]
+
+[selinux]
+permissive = ["recovery", "adbd", "su", "kernel"]
+
+[stock]
+# LineageOS 23.2 build 20261223 recovery, used as the base image.
+version = "lineage-23.2-20261223"
+image = "https://mirror.freedif.org/lineageos/full/lmi/20261223/recovery.img"
+recovery = "180399764d1900191e40cadba2e5a5d707ea1a52037e9c251ea40250136e1447"

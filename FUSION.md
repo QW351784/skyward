@@ -141,3 +141,42 @@ crates/skyward/src/ui.rs                    preflash_backup / package_digest_ok 
 9. **分区镜像备份范围**：排除 `super` 与 `userdata`；镜像存到内部存储 `Skyward/partitions/`，所需空间等于分区原始大小。
 10. **恢复模式 PIN 不是保险库**：存放于 `/metadata/skyward.json`，擦 metadata 会消失；4–8 位 PIN 不能抵御拿到镜像后的离线枚举。
 11. 上游 Skyward v0.6.1 没有 K70（vermeer）官方机型包；本 fork 功能随 Skyward 支持的机型生效。
+## 6. 第五轮：小米 8（dipper）与 Redmi K30 Pro（lmi）适配
+
+以 Skyward v0.6.1 为基底合入上游单槽位 PR #131（`YatogamiRaito/skyward` 的 `s20fe-r8q`，`686c172`），并补齐两台 A-only
+小米机型的配置与启动链；此前四轮 16 项刷机功能全部保留。
+
+### 6.1 单槽位基础设施
+
+- `crates/skyward-vab/src/partitions.rs`：新增 `set_super_partition` / `super_device_path`，`super_device()` 不再写死
+  `by-name/super`，支持小米 retrofit dynamic partitions 把 super 元数据放在 `system` 分区开头。
+- `crates/skyward/src/main.rs`：`load_config()` 统一把 `[device] super_partition` 传给 skyward-vab；非 A/B 启动走
+  `prepare_single()`：`mount_single()` 挂载逻辑分区后经 `bring_up()` 加载模块、service、owners、密钥与 WLAN，并修复
+  fastbootd 返回恢复模式后不重新挂载的问题。
+- `crates/skyward/src/keys.rs`：新增无槽位密钥发现 `found_without_slots()`，从单槽位挂载分区读取 KeyMint/Keymaster 描述。
+- `crates/skyward-crypto/src/encryption.rs`：`whole()` 优先选显式 `metadata_encryption`，没有时把带 `keydirectory` 的
+  fstab 项按 fstab 默认 `aes-256-xts` 识别（`wrappedkey` 标记为硬件包裹），适配 lmi 的 metadata 加密 userdata。
+- `crates/skyward/src/settings.rs`：没有 `/metadata` 分区的机器（小米 8）改用 `/cache/skyward` 保存设置和已连网络。
+- `crates/skyward-pack`：`[stock] image = "https://…/recovery.img"` 支持直接下载并 SHA-256 校验 LineageOS 等非厂商
+  payload 的基础 recovery；保留原 `package = "…zip"` 的 Xiaomi 整包提取路径。
+
+### 6.2 两台机型
+
+| 机型 | codename | super | 触屏/内核 | userdata | 基础镜像 |
+|------|----------|-------|-----------|----------|----------|
+| Xiaomi MI 8 | `dipper` | retrofit：metadata 在 `system` 开头，空间在 `system`/`vendor`/`cust` | ST FTS V521、面板、F2FS 内核内置，`sources=[]` | ext4 FBE v1（`fileencryption=ice`） | LineageOS 22.2 20261219 `recovery.img`，64 MiB |
+| REDMI K30 Pro | `lmi` | 单一物理 `super` | FTS_MI / xiaomi_touchfeature、EROFS 内核内置，`sources=[]` | F2FS FBE + metadata encryption，密钥在 `/metadata` | LineageOS 23.2 20261223 `recovery.img`，128 MiB |
+
+两台机器都开启 `[partitions] writable` 白名单保护：只允许 recovery 自己及 ROM/内核 zip 需要写的分区可写，其余
+`/dev/block/by-name` 分区与整块 UFS 设备（`sda`…`sdf`）在启动时标记只读。`[selinux] permissive` 为
+`recovery`、`adbd`、`su`、`kernel` 四个域（Lineage recovery 策略比 MIUI 更严）。
+
+### 6.3 构建与验证
+
+- 已用 `skyward-pack recovery` 实际打出 64 MiB 的 `dipper` 镜像和 128 MiB 的 `lmi` 镜像，镜像内
+  `skyward/device.toml`、`skyward/system-init`、`skyward/MiSansVF.ttf`、替换后的 `system/bin/recovery` 与 AVB footer
+  均已核对。
+- `cargo test --locked --workspace` 全量通过（本地缺 lz4 的 `skyward-bootimg` 测试与 overlayfs 导致 inode 复用的
+  `skyward-files` 测试除外；相关改动包 config/crypto/vab/skyward/ui/install/lp/pack 全绿）。
+- `cargo clippy --locked --workspace --all-targets -- -D warnings` 零警告；Android 目标 clippy 零警告。
+- 尚未在真机运行：显示亮度/触屏、数据解密、刷机与备份需上机复测。

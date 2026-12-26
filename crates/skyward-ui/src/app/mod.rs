@@ -375,6 +375,10 @@ pub enum Action {
     QueueClear,
     /// Start flashing the packages queued, one after another.
     QueueStart,
+    /// Start receiving a package over the WLAN.
+    SideloadNetwork,
+    /// Let the computer asking to connect over the WLAN in, or not.
+    Pair(bool),
     /// Send the image to one of the partitions it fits.
     FlashPartition(usize),
     /// Send the image to these slots.
@@ -480,6 +484,8 @@ pub enum Action {
     EditEntry,
     /// Install the file the file page shows.
     InstallEntry,
+    /// Put back the kernel from before a kernel update, as an image install.
+    RestoreKernel,
     /// Write the file the editor page shows as it now stands.
     SaveText,
     /// Leave the file the editor shows with its changes not saved: after
@@ -615,6 +621,12 @@ pub enum Effect {
     Adb(bool),
     /// Start receiving a package over USB.
     Sideload,
+    /// Start listening at this address on the WLAN for a package, telling
+    /// how it goes as [`Effect::Sideload`] does.
+    SideloadNetwork(std::net::Ipv4Addr),
+    /// Tell the installer whether the computer asking to connect over the
+    /// WLAN is let in.
+    Pair(bool),
     /// Start installing the file at this path from the top of a place,
     /// telling how it goes as [`Effect::Sideload`] does.
     InstallFile(Place, String),
@@ -2008,7 +2020,25 @@ impl App {
         {
             self.state.lang = lang;
         }
+        self.keep_to_languages();
         self.refresh();
+    }
+
+    /// Speak only `languages`, the ones the interface typeface draws, so no
+    /// page shows a character it cannot: one the pages speak that is not
+    /// among them gives way to English, as one chosen at an earlier start
+    /// does, which is then no longer taken for chosen.
+    pub fn speak_only(&mut self, languages: Vec<Lang>) {
+        self.state.languages = languages;
+        self.keep_to_languages();
+        self.refresh();
+    }
+
+    fn keep_to_languages(&mut self) {
+        if !self.state.languages.contains(&self.state.lang) {
+            self.state.lang = Lang::En;
+            self.state.language_chosen = false;
+        }
     }
 
     /// The page's readings changed (battery, storage): render it again.

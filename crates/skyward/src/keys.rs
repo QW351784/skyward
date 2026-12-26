@@ -35,11 +35,21 @@ pub struct Found {
 /// against are opened, on a phone that carries them as a bundle of their
 /// own: each of its programs is given the folder among its own.
 pub fn found(slot: skyward_vab::Slot, libraries: Option<&Path>) -> Result<Found> {
-    let mut phone = read(slot, libraries)?;
+    found_by(libraries, |libraries| read(slot, libraries))
+}
+
+/// What the partitions of a phone without A/B slots say, as [`found`] does
+/// for a slot.
+pub fn found_without_slots(libraries: Option<&Path>) -> Result<Found> {
+    found_by(libraries, read_without_slots)
+}
+
+fn found_by(libraries: Option<&Path>, mut read_phone: impl FnMut(Option<&Path>) -> Result<Phone>) -> Result<Found> {
+    let mut phone = read_phone(libraries)?;
     let unnamed = naming::steps(&phone)?;
     if !unnamed.is_empty() {
         name(&unnamed)?;
-        phone = read(slot, libraries)?;
+        phone = read_phone(libraries)?;
     }
     Ok(Found { described: phone.told_of(), steps: secure::steps(&phone) })
 }
@@ -56,6 +66,17 @@ fn read(slot: skyward_vab::Slot, libraries: Option<&Path>) -> Result<Phone> {
     for name in PARTITIONS {
         let named = format!("{name}{}", slot.suffix());
         let partition = mounted.iter().find(|m| m.partition == named).with_context(|| format!("{named} is not mounted"))?;
+        partitions.push(Partition::mounted(name, &partition.mount_point));
+    }
+    Phone::read(partitions, properties, libraries)
+}
+
+fn read_without_slots(libraries: Option<&Path>) -> Result<Phone> {
+    let properties = skyward_info::installed_props_without_slots()?;
+    let mounted = skyward_vab::mounted_single()?;
+    let mut partitions = Vec::new();
+    for name in PARTITIONS {
+        let partition = mounted.iter().find(|m| m.partition == name).with_context(|| format!("{name} is not mounted"))?;
         partitions.push(Partition::mounted(name, &partition.mount_point));
     }
     Phone::read(partitions, properties, libraries)

@@ -102,8 +102,9 @@ pub fn extract_zip(
         if entry.unix_mode().is_some_and(|m| m & 0o170000 == 0o120000) {
             continue;
         }
+        let shown = entry.name().map(|n| n.into_owned()).unwrap_or_else(|_| format!("entry {i}"));
         let Some(name) = entry.enclosed_name().map(|p| p.to_path_buf()) else {
-            bail!("the archive names a path outside its folder: {}", entry.name());
+            bail!("the archive names a path outside its folder: {shown}");
         };
         let target = into.join(&name);
         if entry.is_dir() {
@@ -121,7 +122,7 @@ pub fn extract_zip(
             let read = match entry.read(&mut buf) {
                 Ok(0) => break,
                 Ok(read) => read,
-                Err(e) => return Err(e).with_context(|| format!("read {}", entry.name())),
+                Err(e) => return Err(e).with_context(|| format!("read {shown}")),
             };
             out.write_all(&buf[..read]).with_context(|| format!("write {}", target.display()))?;
             bytes = bytes.saturating_add(read as u64);

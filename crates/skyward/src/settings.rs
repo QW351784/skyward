@@ -15,12 +15,30 @@ use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
 const METADATA: &str = "/metadata";
-const FOLDER: &str = "/metadata/skyward";
-const FILE: &str = "/metadata/skyward/settings.json";
+const CACHE: &str = "/cache";
 /// The networks joined. Their passwords are in it, so it is root's alone
 /// to read and to write.
-const NETWORKS: &str = "/metadata/skyward/networks.json";
 const NETWORKS_MODE: u32 = 0o600;
+
+/// Where the recovery keeps its files on this phone: `/metadata`, where the
+/// phone has that partition, and `/cache` on a phone that has none (the
+/// Xiaomi MI 8, whose A-only retrofit layout never had /metadata). The cache
+/// is mounted only while a file is read or written, and survives starts.
+fn storage() -> (&'static str, &'static str) {
+    if Path::new(skyward_block::BY_NAME).join("metadata").exists() {
+        ("metadata", METADATA)
+    } else {
+        ("cache", CACHE)
+    }
+}
+
+fn settings_file() -> String {
+    format!("{}/skyward/settings.json", storage().1)
+}
+
+fn networks_file() -> String {
+    format!("{}/skyward/networks.json", storage().1)
+}
 
 /// What the settings file holds. The recovery starts as well where it
 /// cannot be read, as with /metadata damaged, so why goes to the kernel
@@ -36,16 +54,17 @@ pub fn read() -> Result<Kept> {
 }
 
 fn read_file() -> Result<Kept> {
-    match fs::read_to_string(FILE) {
+    let file = settings_file();
+    match fs::read_to_string(&file) {
         Ok(text) => match Settings::read(&text) {
             Ok(settings) => Ok(Kept::Held(Box::new(settings))),
             Err(e) => {
-                skyward_sys::kmsg(&format!("{FILE} does not read as settings, and is written afresh: {e:#}"))?;
+                skyward_sys::kmsg(&format!("{file} does not read as settings, and is written afresh: {e:#}"))?;
                 Ok(Kept::Nothing)
             }
         },
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(Kept::Nothing),
-        Err(e) => Err(e).with_context(|| format!("read {FILE}")),
+        Err(e) => Err(e).with_context(|| format!("read {file}")),
     }
 }
 
@@ -61,38 +80,42 @@ pub fn read_networks() -> Result<Kept<SavedNetworks>> {
 }
 
 fn read_networks_file() -> Result<Kept<SavedNetworks>> {
-    match fs::read_to_string(NETWORKS) {
+    let file = networks_file();
+    match fs::read_to_string(&file) {
         Ok(text) => match SavedNetworks::read(&text) {
             Ok(networks) => Ok(Kept::Held(Box::new(networks))),
             Err(e) => {
-                skyward_sys::kmsg(&format!("{NETWORKS} does not read as networks, and is written afresh: {e:#}"))?;
+                skyward_sys::kmsg(&format!("{file} does not read as networks, and is written afresh: {e:#}"))?;
                 Ok(Kept::Nothing)
             }
         },
         // A file is written even with no network to keep, so that one
-        // missing later tells of a /metadata made afresh.
+        // missing later tells of a storage partition made afresh.
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(Kept::Nothing),
-        Err(e) => Err(e).with_context(|| format!("read {NETWORKS}")),
+        Err(e) => Err(e).with_context(|| format!("read {file}")),
     }
 }
 
 /// Write `settings` whole: into a file beside theirs, flushed, then moved
 /// over it, with /metadata writable only meanwhile.
 pub fn write(settings: &Settings) -> Result<()> {
-    write_whole(FILE, &settings.text(), None)
+    let file = settings_file();
+    write_whole(&file, &settings.text(), None)
 }
 
 /// Write `networks` whole, as the settings are written, into a file no one
 /// but root reads.
 pub fn write_networks(networks: &SavedNetworks) -> Result<()> {
-    write_whole(NETWORKS, &networks.text(), Some(NETWORKS_MODE))
+    let file = networks_file();
+    write_whole(&file, &networks.text(), Some(NETWORKS_MODE))
 }
 
 fn write_whole(file: &str, text: &str, mode: Option<u32>) -> Result<()> {
     with_metadata(|| {
-        skyward_vab::metadata_writable(true)?;
+        let root = Path::new(storage().1);
+        mount::remount_writable(root, true)?;
         let wrote = write_file(file, text, mode);
-        let back = skyward_vab::metadata_writable(false);
+        let back = mount::remount_writable(root, false);
         wrote?;
         back
     })
@@ -103,7 +126,8 @@ fn write_whole(file: &str, text: &str, mode: Option<u32>) -> Result<()> {
 /// left behind lends it no other.
 fn write_file(file: &str, text: &str, mode: Option<u32>) -> Result<()> {
     let writing = format!("{file}.new");
-    fs::create_dir_all(FOLDER).with_context(|| format!("make {FOLDER}"))?;
+    let folder = Path::new(file).parent().context("the settings file is in a folder")?;
+    fs::create_dir_all(folder).with_context(|| format!("make {}", folder.display()))?;
     let mut made = match mode {
         None => File::create(&writing).with_context(|| format!("make {writing}"))?,
         Some(mode) => {
@@ -117,17 +141,19 @@ fn write_file(file: &str, text: &str, mode: Option<u32>) -> Result<()> {
     made.write_all(text.as_bytes()).with_context(|| format!("write {writing}"))?;
     made.sync_all().with_context(|| format!("write {writing}"))?;
     fs::rename(&writing, file).with_context(|| format!("move {writing} over {file}"))?;
-    File::open(FOLDER).and_then(|folder| folder.sync_all()).with_context(|| format!("write {FOLDER}"))
+    File::open(folder).and_then(|folder| folder.sync_all()).with_context(|| format!("write {}", folder.display()))
 }
 
-/// Do `work` on /metadata, mounted read-only for the moment where it is not
+/// Do `work` on the storage partition (`/metadata`, or `/cache` where the
+/// phone has none), mounted read-only for the moment where it is not
 /// mounted, as in fastboot, and taken away again after.
 fn with_metadata<T>(work: impl FnOnce() -> Result<T>) -> Result<T> {
-    let at = Path::new(METADATA);
+    let (partition, path) = storage();
+    let at = Path::new(path);
     if mount::is_mount_point(at)? {
         return work();
     }
-    mount::mount_ro(&Path::new(skyward_block::BY_NAME).join("metadata"), at)?;
+    mount::mount_ro(&Path::new(skyward_block::BY_NAME).join(partition), at)?;
     let done = work();
     mount::umount(at)?;
     done

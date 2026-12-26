@@ -31,7 +31,20 @@ impl Encryption {
     /// Read what an entry of the phone's own table says, which is nothing
     /// where the entry does not have the partition encrypted whole.
     pub fn of(entry: &Entry) -> Result<Option<Encryption>> {
-        let Some(said) = entry.extra("metadata_encryption") else { return Ok(None) };
+        let Some(said) = entry.extra("metadata_encryption") else {
+            // A key directory with no cipher named is metadata encryption
+            // under fstab's default cipher. `wrappedkey` on the entry says
+            // the hardware wraps that key, as it does for many Qualcomm
+            // phones whose tables never spell `metadata_encryption` out.
+            return Ok(entry.extra("keydirectory").map(|_| Encryption {
+                cipher: CIPHERS
+                    .iter()
+                    .find_map(|(theirs, kernels)| (*theirs == "aes-256-xts").then_some(*kernels))
+                    .expect("the default cipher is one the kernel here takes")
+                    .to_string(),
+                wrapped: entry.extras.iter().any(|e| e == "wrappedkey"),
+            }));
+        };
         let (name, rest) = said.split_once(':').unwrap_or((said, ""));
         let cipher = CIPHERS
             .iter()
@@ -47,10 +60,22 @@ impl Encryption {
 /// Nothing where none says so, and the filesystem is then read and written
 /// on the partition itself.
 pub fn whole(entries: &[Entry]) -> Result<Option<(&Entry, Encryption)>> {
+    // An entry naming the cipher wins over one that leaves it to the default
+    // (`keydirectory` alone, as on many Pixel and Qualcomm tables). If no
+    // entry names it, the first with a key directory is encrypted whole.
+    let mut by_default = None;
     for entry in entries {
-        if let Some(encryption) = Encryption::of(entry)? {
+        if entry.extra("metadata_encryption").is_some() {
+            let encryption = Encryption::of(entry)?.context("an entry naming metadata_encryption has one")?;
             return Ok(Some((entry, encryption)));
         }
+        if by_default.is_none() && entry.extra("keydirectory").is_some() {
+            by_default = Some(entry);
+        }
+    }
+    if let Some(entry) = by_default {
+        let encryption = Encryption::of(entry)?.context("an entry with a key directory has metadata encryption")?;
+        return Ok(Some((entry, encryption)));
     }
     Ok(None)
 }
@@ -71,6 +96,45 @@ pub fn made_afresh(entry: &Entry) -> bool {
     let formattable = entry.extras.iter().any(|e| e == "formattable");
     let key_kept = entry.extra("metadata_encryption").is_none() || entry.extra("keydirectory").is_some();
     formattable && key_kept
+}
+
+/// Whether a factory reset makes the partition an entry names afresh in the
+/// recovery, as Android's own recovery always does, where the system would
+/// not make it afresh itself ([`made_afresh`]): the filesystem made on the
+/// partition itself, plain, as the phone's table says it is to be, files
+/// encrypted one by one as the system then sets up. `remade` is where the
+/// partition a factory reset makes afresh after it is mounted, /metadata,
+/// which Android's own recovery, and Samsung's, erases after the data
+/// partition, on a phone whose configuration has a data partition
+/// encrypted whole made here (`[wipe] data_made_here`); none on any other,
+/// and one encrypted whole is refused there.
+///
+/// One the system encrypts whole is made here too, where its key is kept
+/// there (`keydirectory`; `metadata_encryption` names only the cipher,
+/// where it is not the default): with the key gone, the system finds a
+/// plain filesystem, mounts it read-only, and encrypts it in place under a
+/// new key as it first starts (fs_mgr's `encryptFstab`, vold's
+/// `encrypt_inplace`). Samsung's fs_mgr maps the key it keeps, or the copy
+/// under `sec_backup` beside it, over the partition without looking at what
+/// is on it, so a key left behind would read the plain filesystem as noise
+/// and the phone would not start: one whose key is kept anywhere else is
+/// refused, and so is one encrypted whole with no word of where its key is.
+/// The Galaxy S20 FE's table is of the first kind, and this is how its data
+/// partition was first encrypted: Samsung's own table for it had no
+/// `keydirectory`, and the system it now runs, which has one, encrypted the
+/// filesystem OrangeFox had made in place as it first started.
+pub fn made_here(entry: &Entry, remade: Option<&Path>) -> bool {
+    if made_afresh(entry) {
+        return false;
+    }
+    match (entry.extra("keydirectory"), remade) {
+        (Some(dir), Some(remade)) => {
+            let dir = Path::new(dir);
+            dir.starts_with(remade) && dir.components().all(|c| c != std::path::Component::ParentDir)
+        }
+        (Some(_), None) => false,
+        (None, _) => entry.extra("metadata_encryption").is_none(),
+    }
 }
 
 /// Where the phone keeps the key for the filesystem an entry describes.
@@ -105,12 +169,52 @@ mod tests {
         }
     }
 
+    /// Where a factory reset makes /metadata afresh.
+    const METADATA: &str = "/metadata";
+
+    #[test]
+    fn a_data_partition_the_system_does_not_make_afresh_is_made_in_the_recovery_unless_its_key_outlives_it() {
+        let remade = Some(Path::new(METADATA));
+        // The Galaxy S20 FE: not formattable, and encrypted whole under the
+        // default cipher, its key in /metadata, which the reset makes afresh.
+        let s20fe = entry("latemount,wait,check,fileencryption=aes-256-xts:aes-256-cts:v2+inlinecrypt_optimized,fscompress,keydirectory=/metadata/vold/metadata_encryption,quota,reservedsize=128M,checkpoint=fs");
+        assert!(!made_afresh(&s20fe) && made_here(&s20fe, remade), "made here: its key goes with /metadata");
+        let files_only = entry("latemount,wait,check,fileencryption=aes-256-xts:aes-256-cts:v2,quota");
+        assert!(!made_afresh(&files_only) && made_here(&files_only, remade));
+        let named_cipher = entry("fileencryption=aes-256-xts,metadata_encryption=aes-256-xts,keydirectory=/metadata/vold/metadata_encryption");
+        assert!(made_here(&named_cipher, remade), "the cipher named or not, its key goes with /metadata");
+        let formattable = entry("formattable,fileencryption=aes-256-xts,metadata_encryption=aes-256-xts,keydirectory=/metadata/vold/metadata_encryption");
+        assert!(made_afresh(&formattable) && !made_here(&formattable, remade), "the system makes it afresh");
+        let whole_no_key = entry("fileencryption=aes-256-xts,metadata_encryption=aes-256-xts");
+        assert!(!made_afresh(&whole_no_key) && !made_here(&whole_no_key, remade), "refused: encrypted whole, its key's place not said");
+        // A phone whose configuration does not say so, as every Xiaomi one:
+        // encrypted whole is refused as before, files only made here as before.
+        assert!(!made_here(&s20fe, None) && !made_here(&named_cipher, None), "refused where the configuration does not say");
+        assert!(made_here(&files_only, None) && made_afresh(&formattable));
+        for elsewhere in ["/persist/vold/metadata_encryption", "/metadata2/vold", "/metadata/../persist/vold", "metadata/vold"] {
+            let kept_elsewhere = entry(&format!("fileencryption=aes-256-xts,keydirectory={elsewhere}"));
+            assert!(!made_here(&kept_elsewhere, remade), "refused: the key in {elsewhere} outlives the reset");
+        }
+    }
+
+    #[test]
+    fn the_galaxy_s20_fes_own_table_has_its_data_partition_made_here_its_key_going_with_metadata() {
+        let table = skyward_block::fstab::entries(include_str!("../../../devices/r8q.recovery.fstab"));
+        let of = |at: &str| table.iter().find(|e| e.mount_point == at).unwrap_or_else(|| panic!("no {at}"));
+        let (data, metadata) = (of("/data"), of(METADATA));
+        assert_eq!(key_dir(data).unwrap(), Path::new("/metadata/vold/metadata_encryption/key"));
+        assert!(!made_afresh(data) && made_here(data, Some(Path::new(&metadata.mount_point))), "{data:?}");
+        assert!(!made_here(data, None), "only where its configuration says so");
+    }
+
     #[test]
     fn the_phones_own_words_for_the_cipher_become_the_kernels() {
         let e = entry("metadata_encryption=aes-256-xts:wrappedkey_v0,keydirectory=/metadata/vold/metadata_encryption");
         assert_eq!(Encryption::of(&e).unwrap(), Some(Encryption { cipher: "aes-xts-plain64".into(), wrapped: true }));
         let plain = entry("metadata_encryption=adiantum");
         assert_eq!(Encryption::of(&plain).unwrap(), Some(Encryption { cipher: "xchacha12,aes-adiantum-plain64".into(), wrapped: false }));
+        let lmi = entry("formattable,fileencryption=ice,wrappedkey,keydirectory=/metadata/vold/metadata_encryption");
+        assert_eq!(Encryption::of(&lmi).unwrap(), Some(Encryption { cipher: "aes-xts-plain64".into(), wrapped: true }), "a key directory with no cipher named");
     }
 
     #[test]

@@ -1,0 +1,69 @@
+# Xiaomi MI 8, codename dipper (sdm845). A-only, no A/B slots: super is
+# Xiaomi's retrofit layout, its metadata at the start of `system` and its
+# space spread over `system`, `vendor` and `cust`.
+#
+# The LineageOS kernel builds the ST FTS V521 touchscreen, the panel and
+# F2FS into itself; no partition carries kernel modules, so none are loaded.
+# `/data` is ext4 with file-based FBE only (no metadata encryption).
+#
+# Sources:
+#   LineageOS/android_device_xiaomi_dipper, lineage-22.2
+#   LineageOS/android_device_xiaomi_sdm845-common, lineage-22.2
+#   LineageOS/android_kernel_xiaomi_sdm845, lineage-22.2
+#   TeamWin/android_device_xiaomi_dipper, android-9.0 (panel and partition layout)
+#   recovery.fstab from the LineageOS 22.2 20261219 recovery image
+
+[device]
+codename = "dipper"
+brand = "Xiaomi"
+model = "Xiaomi MI 8"
+ab = false
+# Retrofit super: metadata lives 4 KiB into the physical `system` partition;
+# the logical partitions start 1 MiB into it, and the other extents lie on
+# `vendor` and `cust`.
+super_partition = "system"
+soc = { hans = "高通骁龙 845", hant = "高通驍龍 845", en = "Qualcomm Snapdragon 845" }
+os_version_prop = "ro.mi.os.version.incremental"
+
+[display]
+# 1080 x 2248 (19:9 notch panel), 440 dpi; backlight max 1023 as TeamWin sets.
+width = 1080
+height = 2248
+density = 440
+diagonal = 6.21
+backlight_normal_max = 1023
+start_brightness = 0.42
+
+[modules]
+# Touch (st_fts_v521), display (sde) and F2FS are built into the kernel.
+sources = []
+load = []
+
+[partitions]
+# The partitions the recovery or a ROM/kernel zip writes. Everything else in
+# /dev/block/by-name is held read-only in the kernel: bootloaders, modem
+# firmware, DSP, persist, the phone's identity partitions and the rest.
+protected = ["sda", "sdb", "sdc", "sdd", "sde", "sdf"]
+# system is written for retrofit super's metadata; system/vendor/cust are its
+# physical extents. super/metadata are named for other Xiaomi layouts and are
+# simply absent here.
+writable = [
+    "system", "vendor", "cust", "super",
+    "boot", "recovery", "cache", "userdata", "metadata", "misc",
+    "vbmeta", "vbmeta_system", "dtbo",
+]
+
+[backup]
+efs = ["modemst1", "modemst2", "fsg", "fsc", "persist"]
+
+[selinux]
+# Lineage's recovery policy is stricter than MIUI's stock recovery policy,
+# and the secure-world helpers that decryption starts expect the permissive
+# recovery, adbd root shell and loop devices TWRP and OrangeFox run with.
+permissive = ["recovery", "adbd", "su", "kernel"]
+
+[stock]
+# LineageOS 22.2 build 20261219 recovery, used as the base image.
+version = "lineage-22.2-20261219"
+image = "https://mirror.freedif.org/lineageos/full/dipper/20261219/recovery.img"
+recovery = "e6eed0d7b9d4fc1c2abfee59b635fdabe46098e3177c121d930a0e9ba6b55c9d"
