@@ -674,6 +674,8 @@ resize_super = "Slide to expand"
 clear_lockscreen = "Slide to clear the lock screen"
 clear_battery = "Slide to clear battery stats"
 backup_image = "Slide to back up the image"
+clear_root = "Slide to clear root data"
+clean_junk = "Slide to clean junk"
 [page]
 home = "Home"
 wlan = "Wi-Fi"
@@ -859,6 +861,8 @@ flash_skyward_again_note = "When on, Skyward goes back into the recovery partiti
 
 # How installing from each source is named: on the install page, and as
 # the title of the page that installs.
+auto_reboot = "Reboot after install"
+auto_reboot_note = "Restart to the system by itself once the package or the whole flash queue succeeds. If a script asks to erase data, the restart waits for the erasing to finish."
 [install.title]
 from_computer = "Install from a computer"
 from_storage = "Install from internal storage"
@@ -1332,6 +1336,7 @@ new_file_note = "A name can't hold “/”. Tap Done to make the file and open i
 
 # The text editor. What can be done with the text selected, or at the
 # cursor, offered beside it.
+extract = "Extract here"
 [editor]
 cut = "Cut"
 copy = "Copy"
@@ -1914,6 +1919,12 @@ note = "These tools only work on an already decrypted data partition; clearing t
 done = "Cleared."
 nothing = "Nothing to clear."
 
+clear_root = "Clear root data"
+clear_root_sub = "Delete the modules, settings and grants in /data/adb"
+clear_root_what = "Deletes the whole /data/adb directory. This removes Magisk / KernelSU / APatch modules, settings and grants, but does not restore a modified boot image; to remove root completely, flash the stock boot or image afterwards."
+clean_junk = "Clean caches and junk"
+clean_junk_sub = "Clear Dalvik, system caches, crash logs and temporary files"
+clean_junk_what = "Empties /data/dalvik-cache, /data/cache, /data/system/dropbox, package_cache, /data/resource-cache, /data/tombstones, /data/anr and /data/local/tmp. App data is kept; the first start afterwards may take longer."
 [partimg]
 reading = "Reading the partition list…"
 empty = "No partitions to back up"

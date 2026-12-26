@@ -43,6 +43,12 @@ mod tests {
         assert_eq!(swipe(&mut app, &f, &i, Confirm::Tool), vec![Effect::RunTool { tool: Tool::BatteryStats }]);
         app.state.tool_chosen = Tool::Lockscreen;
         assert_eq!(swipe(&mut app, &f, &i, Confirm::Tool), vec![Effect::RunTool { tool: Tool::Lockscreen }]);
+        app.state.tool_chosen = Tool::ClearRoot;
+        app.state.confirm = 0.0;
+        assert_eq!(swipe(&mut app, &f, &i, Confirm::Tool), vec![Effect::RunTool { tool: Tool::ClearRoot }]);
+        app.state.tool_chosen = Tool::CleanJunk;
+        app.state.confirm = 0.0;
+        assert_eq!(swipe(&mut app, &f, &i, Confirm::Tool), vec![Effect::RunTool { tool: Tool::CleanJunk }]);
     }
 
     #[test]

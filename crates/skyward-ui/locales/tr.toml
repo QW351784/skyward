@@ -587,6 +587,8 @@ resize_super = "Genişletmek için kaydırın"
 clear_lockscreen = "Kilit ekranını temizlemek için kaydırın"
 clear_battery = "Pil istatistiklerini temizlemek için kaydırın"
 backup_image = "Görüntüyü yedeklemek için kaydırın"
+clear_root = "Root verilerini temizlemek için kaydırın"
+clean_junk = "Çöp ve önbelleği temizlemek için kaydırın"
 [page]
 home = "Ana sayfa"
 wlan = "Wi-Fi"
@@ -750,6 +752,8 @@ verify_signatures_note = "Açıkken yalnızca bu telefonun resmi anahtarlarıyla
 flash_skyward_again = "Skyward'ı yeniden flashla"
 flash_skyward_again_note = "Açıkken, sistem güncellemesinin veya flashlanabilir zip'in üzerine yazdığı recovery bölümlerine Skyward yeniden flashlanır."
 
+auto_reboot = "Kurulumdan sonra yeniden başlat"
+auto_reboot_note = "Paket veya tüm flash kuyruğu başarıyla bitince kendiliğinden sisteme yeniden başlar. Betik veri silmeyi isterse yeniden başlatma silmenin bitmesini bekler."
 [install.title]
 from_computer = "Bilgisayardan yükle"
 from_storage = "Dahili depolamadan yükle"
@@ -1152,6 +1156,7 @@ new_folder_note = "Ad “/” içeremez. Klasörü oluşturmak için Bitti'ye do
 new_file = "Yeni dosya"
 new_file_note = "Ad “/” içeremez. Dosyayı oluşturup açmak için Bitti'ye dokunun."
 
+extract = "Buraya çıkar"
 [editor]
 cut = "Kes"
 copy = "Kopyala"
@@ -1671,6 +1676,12 @@ note = "Bu araçlar yalnızca zaten şifresi çözülmüş veri bölümünde ça
 done = "Temizlendi."
 nothing = "Temizlenecek bir şey yok."
 
+clear_root = "Root verilerini temizle"
+clear_root_sub = "/data/adb içindeki modülleri, ayarları ve izinleri sil"
+clear_root_what = "Tüm /data/adb klasörünü siler. Magisk / KernelSU / APatch modüllerini, ayarlarını ve izinlerini kaldırır ancak değiştirilmiş boot dosyasını geri yüklemez; root’u tamamen kaldırmak için ardından stok boot veya imajı flash’layın."
+clean_junk = "Önbellek ve çöpleri temizle"
+clean_junk_sub = "Dalvik ve sistem önbelleklerini, çökme günlüklerini ve geçici dosyaları boşalt"
+clean_junk_what = "/data/dalvik-cache, /data/cache, /data/system/dropbox, package_cache, /data/resource-cache, /data/tombstones, /data/anr ve /data/local/tmp içini boşaltır. Uygulama verileri korunur; sonraki ilk açılış daha uzun sürebilir."
 [partimg]
 reading = "Bölüm listesi okunuyor…"
 empty = "Yedeklenecek bölüm yok"

@@ -358,6 +358,20 @@ impl App {
         vec![Effect::InstallFile(item.place, item.path)]
     }
 
+    /// Whether the setting asks for a restart once the finished install
+    /// and everything queued after it went in successfully.
+    pub fn auto_reboot_ready(&self) -> bool {
+        self.state.auto_reboot
+            && self.state.queue.is_empty()
+            && matches!(
+                self.state.install,
+                Install::Finished {
+                    outcome: Outcome::Installed { .. } | Outcome::Flashed { .. } | Outcome::Ran { .. } | Outcome::SystemInstalled { .. },
+                    ..
+                }
+            )
+    }
+
     /// The package queued after the one that just finished, started in
     /// its place, where the flash queue is under way and that package went
     /// in; none where it failed, was refused or was let go, which stops
@@ -491,7 +505,7 @@ mod tests {
         app.key(Key::Back, 0);
         assert_eq!(app.screen(), Screen::Installing);
         assert_eq!(app.deadline(0), Some(TOAST_MS), "it says why");
-        app.install(Event::Finished(Outcome::Failed(Failure::Engine(9))), 0);
+        app.install(Event::Finished(Outcome::Failed(skyward_install::Failure::Engine(9))), 0);
         assert!(matches!(app.state.install, Install::Finished { damage: Some(Damage::System), .. }));
         // Sending again starts over on the same page, past the wake guard.
         assert_eq!(tap_at(&mut app, &f, &i, Action::Sideload, 1000), vec![Effect::Sideload]);
@@ -930,6 +944,26 @@ mod fusion_queue_tests {
         app.install(Event::Finished(Outcome::Cancelled), 300);
         assert!(app.continue_queue(400).is_none());
         assert!(!app.state.queue_active);
+    }
+
+    #[test]
+    fn auto_reboot_waits_for_a_successful_install_and_an_empty_queue() {
+        let (f, i) = (fonts(), info());
+        let mut app = opened(Screen::Install, &f, &i);
+        app.state.data = Data::Open;
+        app.state.auto_reboot = true;
+        app.queue_add(Place::Storage, "/sdcard/a.zip".into(), 10, 0);
+        app.queue_start(0);
+        app.install(Event::Finished(Outcome::Ran { wipe_cache: false }), 100);
+        assert!(app.auto_reboot_ready(), "the single package succeeded and nothing waits");
+        app.queue_add(Place::Storage, "/sdcard/b.zip".into(), 20, 0);
+        assert!(!app.auto_reboot_ready(), "a package queued next must go in first");
+        app.state.queue.clear();
+        app.state.auto_reboot = false;
+        assert!(!app.auto_reboot_ready(), "the setting is off");
+        app.state.auto_reboot = true;
+        app.install(Event::Finished(Outcome::Failed(skyward_install::Failure::Engine(9))), 200);
+        assert!(!app.auto_reboot_ready(), "a failed package is not followed by a restart");
     }
 
     #[test]

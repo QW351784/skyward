@@ -859,7 +859,66 @@ fn run_tool(tool: Tool) -> Result<bool> {
             }
             Ok(removed)
         }
+        Tool::ClearRoot => {
+            let root = Path::new("/data/adb");
+            let meta = match fs::symlink_metadata(root) {
+                Ok(meta) => meta,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+                Err(e) => return Err(e).with_context(|| format!("look at {}", root.display())),
+            };
+            if meta.file_type().is_symlink() {
+                fs::remove_file(root).with_context(|| format!("remove {}", root.display()))?;
+            } else if meta.is_dir() {
+                fs::remove_dir_all(root).with_context(|| format!("remove {}", root.display()))?;
+            } else {
+                fs::remove_file(root).with_context(|| format!("remove {}", root.display()))?;
+            }
+            Ok(true)
+        }
+        Tool::CleanJunk => {
+            let mut removed = false;
+            for dir in [
+                "/data/dalvik-cache",
+                "/data/cache",
+                "/data/system/dropbox",
+                "/data/system/package_cache",
+                "/data/resource-cache",
+                "/data/tombstones",
+                "/data/anr",
+                "/data/local/tmp",
+            ] {
+                removed |= empty_dir(Path::new(dir))?;
+            }
+            Ok(removed)
+        }
     }
+}
+
+/// Remove everything inside `dir`, keeping the directory itself. A missing
+/// directory counts as already empty.
+fn empty_dir(dir: &Path) -> Result<bool> {
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(e) => return Err(e).with_context(|| format!("read {}", dir.display())),
+    };
+    let mut removed = false;
+    for entry in entries {
+        let entry = entry.with_context(|| format!("read {}", dir.display()))?;
+        let path = entry.path();
+        let meta = match fs::symlink_metadata(&path) {
+            Ok(meta) => meta,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(e).with_context(|| format!("look at {}", path.display())),
+        };
+        if meta.is_dir() && !meta.file_type().is_symlink() {
+            fs::remove_dir_all(&path).with_context(|| format!("remove {}", path.display()))?;
+        } else {
+            fs::remove_file(&path).with_context(|| format!("remove {}", path.display()))?;
+        }
+        removed = true;
+    }
+    Ok(removed)
 }
 
 /// The physical partitions under by-name that can be copied as raw images,
@@ -1572,6 +1631,9 @@ struct Pages<'a> {
     /// request says to.
     leave: Target,
     leave_at: Option<u64>,
+    /// After an install whose package asked for data erasing, restart once
+    /// that erasing and the rest of the queue are done.
+    auto_reboot_after_erase: bool,
     installer: Option<Installer>,
     /// The install the system asked for, until the data partition it is in
     /// opens, or the user whose own files hold it unlocks them.
@@ -1869,6 +1931,7 @@ impl<'a> Pages<'a> {
             kept: request.work.lasts(),
             leave: if request.shutdown_after { Target::PowerOff } else { Target::System },
             leave_at: None,
+            auto_reboot_after_erase: false,
             request,
             installer: None,
             pending: None,
@@ -2447,12 +2510,18 @@ impl Pages<'_> {
                     power(target)?;
                 }
                 // The flash queue goes on to the package after one that
-                // went in, once nothing else stands between them.
-                if self.eraser.is_none()
-                    && self.leave_at.is_none()
-                    && let Some(next) = self.app.continue_queue(now)
-                {
-                    self.effect(next, now)?;
+                // went in, once nothing else stands between them. With the
+                // queue done and the setting on, the phone restarts to the
+                // system by itself; an erase the package asked for comes
+                // first.
+                if self.eraser.is_none() && self.leave_at.is_none() {
+                    if let Some(next) = self.app.continue_queue(now) {
+                        self.effect(next, now)?;
+                    } else if finished && self.app.auto_reboot_ready() {
+                        self.leave_at = Some(now + LEAVE_AFTER_MS);
+                    }
+                } else if finished && self.app.auto_reboot_ready() {
+                    self.auto_reboot_after_erase = true;
                 }
             }
         }
@@ -2511,6 +2580,8 @@ impl Pages<'_> {
                     }
                     if done && self.erase_leaves {
                         self.leave_at = Some(now + LEAVE_AFTER_MS);
+                    } else if !done {
+                        self.auto_reboot_after_erase = false;
                     }
                     // Users of a data partition erased whole have no
                     // files left to open.
@@ -2527,10 +2598,14 @@ impl Pages<'_> {
             self.metadata_remade()?;
             // A queued package waits for what the one before it asked to
             // erase, and starts once that is done.
-            if self.leave_at.is_none()
-                && let Some(next) = self.app.continue_queue(now)
-            {
-                self.effect(next, now)?;
+            if self.leave_at.is_none() {
+                if let Some(next) = self.app.continue_queue(now) {
+                    self.auto_reboot_after_erase = false;
+                    self.effect(next, now)?;
+                } else if self.auto_reboot_after_erase && self.app.auto_reboot_ready() {
+                    self.auto_reboot_after_erase = false;
+                    self.leave_at = Some(now + LEAVE_AFTER_MS);
+                }
             }
         }
         Ok(())
@@ -3190,6 +3265,14 @@ impl Pages<'_> {
                 ensure!(self.worker.is_none(), "work on files is under way already");
                 self.worker = Some(filework::Worker::start(filework::Task::Delete { paths: paths.iter().map(PathBuf::from).collect() })?);
                 self.app.file_job_started(FileTask::Delete { paths });
+            }
+            Effect::ExtractZip { from, into } => {
+                ensure!(self.worker.is_none(), "work on files is under way already");
+                self.worker = Some(filework::Worker::start(filework::Task::Extract {
+                    archive: PathBuf::from(&from),
+                    into: PathBuf::from(&into),
+                })?);
+                self.app.file_job_started(FileTask::Extract { path: from, into });
             }
             Effect::StopJob => self.worker.as_ref().context("there is no work on files to stop")?.stop(),
             // Root solutions and their modules: read under /data/adb, which

@@ -85,6 +85,9 @@ pub struct Install {
     /// Skyward goes back into the recovery partitions an install writes
     /// over.
     pub keep_recovery: bool,
+    /// Reboot to the system by itself once the install and the flash queue
+    /// finish successfully.
+    pub auto_reboot: bool,
 }
 
 /// What a backup takes and where it goes.
@@ -155,7 +158,11 @@ impl Settings {
             file_transfer: state.file_transfer,
             adb: state.adb,
             wlan: state.wlan_on,
-            install: Install { check_signature: state.check_signature, keep_recovery: state.keep_recovery },
+            install: Install {
+                check_signature: state.check_signature,
+                keep_recovery: state.keep_recovery,
+                auto_reboot: state.auto_reboot,
+            },
             backup: Backup {
                 parts: names(&state.backup, &PARTS),
                 to: match state.backup_to {
@@ -225,6 +232,7 @@ impl Settings {
         state.wlan_on = self.wlan;
         state.check_signature = self.install.check_signature;
         state.keep_recovery = self.install.keep_recovery;
+        state.auto_reboot = self.install.auto_reboot;
         state.backup = picked(&self.backup.parts, &PARTS);
         match self.backup.to.as_str() {
             STORAGE => state.backup_to = Place::Storage,

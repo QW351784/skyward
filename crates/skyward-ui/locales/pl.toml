@@ -597,6 +597,8 @@ resize_super = "Przesuń, aby powiększyć"
 clear_lockscreen = "Przesuń, aby wyczyścić ekran blokady"
 clear_battery = "Przesuń, aby wyczyścić statystyki baterii"
 backup_image = "Przesuń, aby zapisać obraz"
+clear_root = "Przesuń, aby wyczyścić dane root"
+clean_junk = "Przesuń, aby wyczyścić śmieci"
 [page]
 home = "Ekran główny"
 wlan = "Wi-Fi"
@@ -762,6 +764,8 @@ verify_signatures_note = "Gdy włączone, instalują się tylko pliki zip podpis
 flash_skyward_again = "Flashuj Skyward ponownie"
 flash_skyward_again_note = "Gdy włączone, Skyward wraca na partycje recovery nadpisane przez aktualizację systemu lub flashowalny zip."
 
+auto_reboot = "Uruchom ponownie po instalacji"
+auto_reboot_note = "Powtórnie uruchamia się do systemu po udanej instalacji pakietu lub całej kolejki flashowania. Jeśli skrypt wymaga wyczyszczenia danych, ponowne uruchomienie poczeka na zakończenie czyszczenia."
 [install.title]
 from_computer = "Instalacja z komputera"
 from_storage = "Instalacja z pamięci"
@@ -1174,6 +1178,7 @@ new_folder_note = "Nazwa nie może zawierać „/”. Kliknij „Gotowe”, aby 
 new_file = "Nowy plik"
 new_file_note = "Nazwa nie może zawierać „/”. Kliknij „Gotowe”, aby utworzyć i otworzyć plik."
 
+extract = "Rozpakuj tutaj"
 [editor]
 cut = "Wytnij"
 copy = "Kopiuj"
@@ -1699,6 +1704,12 @@ note = "Te narzędzia działają tylko na już odszyfrowanej partycji danych; cz
 done = "Wyczyszczono."
 nothing = "Nie ma nic do wyczyszczenia."
 
+clear_root = "Wyczyść dane root"
+clear_root_sub = "Usuwa moduły, ustawienia i uprawnienia w /data/adb"
+clear_root_what = "Usuwa cały katalog /data/adb. Usuwa moduły, ustawienia i uprawnienia Magisk / KernelSU / APatch, ale nie przywraca zmodyfikowanego boot; aby całkowicie usunąć root, wgraj potem oryginalny boot lub obraz."
+clean_junk = "Wyczyść pamięć podręczną i śmieci"
+clean_junk_sub = "Opróżnia pamięć podręczną Dalvik i systemu, logi awarii i pliki tymczasowe"
+clean_junk_what = "Opróżnia /data/dalvik-cache, /data/cache, /data/system/dropbox, package_cache, /data/resource-cache, /data/tombstones, /data/anr i /data/local/tmp. Dane aplikacji zostają; pierwsze uruchomienie potem może potrwać dłużej."
 [partimg]
 reading = "Odczyt listy partycji…"
 empty = "Brak partycji do zapisania"

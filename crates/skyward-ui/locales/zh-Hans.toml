@@ -582,6 +582,8 @@ resize_super = "滑动扩容"
 clear_lockscreen = "滑动清除锁屏"
 clear_battery = "滑动清除电池统计"
 backup_image = "滑动备份镜像"
+clear_root = "滑动清除 Root 数据"
+clean_junk = "滑动清理缓存与垃圾"
 [page]
 home = "主页"
 wlan = "WLAN"
@@ -744,6 +746,8 @@ verify_signatures_note = "开启后，仅安装带有本机官方签名的刷机
 flash_skyward_again = "自动重新刷入 Skyward"
 flash_skyward_again_note = "开启后，安装系统更新或刷机包时被覆盖的 recovery 分区将重新刷入 Skyward。"
 
+auto_reboot = "安装完成后自动重启"
+auto_reboot_note = "刷机队列全部成功后自动重启到系统；如果脚本要求擦除数据，会等擦除完成后再重启。"
 [install.title]
 from_computer = "通过电脑安装"
 from_storage = "从内部存储安装"
@@ -1141,6 +1145,7 @@ new_folder_note = "名称不能包含\"/\"。点击「完成」新建文件夹�
 new_file = "新建文件"
 new_file_note = "名称不能包含\"/\"。点击「完成」新建并打开文件。"
 
+extract = "解压到这里"
 [editor]
 cut = "剪切"
 copy = "复制"
@@ -1657,6 +1662,12 @@ note = "这些工具只对已解密的数据分区生效；清除锁屏密码不
 done = "已清除。"
 nothing = "没有需要清除的内容。"
 
+clear_root = "清除 Root 数据"
+clear_root_sub = "删除 /data/adb 中的模块、设置与授权记录"
+clear_root_what = "删除整个 /data/adb 目录。会移除 Magisk / KernelSU / APatch 的模块、设置与授权记录，但不会还原被改过的 boot；要彻底去除 Root，请在清除后再刷回官方 boot 或镜像。"
+clean_junk = "清理缓存与垃圾"
+clean_junk_sub = "清理 Dalvik 缓存、系统缓存、崩溃日志与临时文件"
+clean_junk_what = "清空 /data/dalvik-cache、/data/cache、/data/system/dropbox、package_cache、/data/resource-cache、/data/tombstones、/data/anr 与 /data/local/tmp 中的内容，不删除应用数据。下次开机首次启动会变慢。"
 [partimg]
 reading = "正在读取分区列表…"
 empty = "没有可备份的分区"

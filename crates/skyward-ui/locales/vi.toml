@@ -587,6 +587,8 @@ resize_super = "Trượt để mở rộng"
 clear_lockscreen = "Trượt để xóa khóa màn hình"
 clear_battery = "Trượt để xóa thống kê pin"
 backup_image = "Trượt để sao lưu ảnh"
+clear_root = "Trượt để xóa dữ liệu root"
+clean_junk = "Trượt để dọn cache và rác"
 [page]
 home = "Trang chủ"
 wlan = "Wi-Fi"
@@ -750,6 +752,8 @@ verify_signatures_note = "Khi bật, chỉ cài các gói zip được ký bằn
 flash_skyward_again = "Flash lại Skyward"
 flash_skyward_again_note = "Khi bật, Skyward được ghi lại vào các phân vùng recovery bị bản cập nhật hệ thống hoặc gói zip flash ghi đè."
 
+auto_reboot = "Khởi động lại sau khi cài"
+auto_reboot_note = "Tự khởi động lại vào hệ thống sau khi gói hoặc toàn bộ hàng đợi flash thành công. Nếu script yêu cầu xóa dữ liệu, việc khởi động lại sẽ chờ xóa xong."
 [install.title]
 from_computer = "Cài từ máy tính"
 from_storage = "Cài từ bộ nhớ trong"
@@ -1152,6 +1156,7 @@ new_folder_note = "Tên không được chứa “/”. Nhấn Xong để tạo 
 new_file = "Tệp mới"
 new_file_note = "Tên không được chứa “/”. Nhấn Xong để tạo tệp và mở tệp."
 
+extract = "Giải nén vào đây"
 [editor]
 cut = "Cắt"
 copy = "Sao chép"
@@ -1671,6 +1676,12 @@ note = "Các công cụ này chỉ hoạt động khi phân vùng dữ liệu đ
 done = "Đã xóa."
 nothing = "Không có gì để xóa."
 
+clear_root = "Xóa dữ liệu root"
+clear_root_sub = "Xóa mô-đun, cài đặt và quyền trong /data/adb"
+clear_root_what = "Xóa toàn bộ thư mục /data/adb. Lệnh này gỡ mô-đun, cài đặt và quyền của Magisk / KernelSU / APatch nhưng không khôi phục boot đã sửa; để gỡ root hoàn toàn, hãy flash lại boot hoặc ảnh gốc sau đó."
+clean_junk = "Dọn cache và rác"
+clean_junk_sub = "Làm trống cache Dalvik và hệ thống, nhật ký lỗi và tệp tạm"
+clean_junk_what = "Làm trống /data/dalvik-cache, /data/cache, /data/system/dropbox, package_cache, /data/resource-cache, /data/tombstones, /data/anr và /data/local/tmp. Dữ liệu ứng dụng được giữ lại; lần khởi động đầu sau đó có thể lâu hơn."
 [partimg]
 reading = "Đang đọc danh sách phân vùng…"
 empty = "Không có phân vùng để sao lưu"

@@ -582,6 +582,8 @@ resize_super = "スライドして拡張"
 clear_lockscreen = "スライドしてロック画面を消去"
 clear_battery = "スライドしてバッテリー統計を消去"
 backup_image = "スライドしてイメージを保存"
+clear_root = "スライドして Root データを削除"
+clean_junk = "スライドしてキャッシュと不要ファイルを掃除"
 [page]
 home = "ホーム"
 wlan = "Wi-Fi"
@@ -744,6 +746,8 @@ verify_signatures_note = "オンにすると、このデバイスの公式の鍵
 flash_skyward_again = "Skyward を再フラッシュ"
 flash_skyward_again_note = "オンにすると、システムアップデートやフラッシュ用 zip で上書きされた recovery パーティションに、Skyward をもう一度フラッシュします。"
 
+auto_reboot = "インストール後に再起動"
+auto_reboot_note = "パッケージまたはフラッシュキューの全日程が成功すると、自動的にシステムへ再起動します。スクリプトがデータ消去を要求した場合は、消去完了後に再起動します。"
 [install.title]
 from_computer = "パソコンからインストール"
 from_storage = "内部ストレージからインストール"
@@ -1141,6 +1145,7 @@ new_folder_note = "名前に「/」は使えません。「完了」をタップ
 new_file = "新しいファイル"
 new_file_note = "名前に「/」は使えません。「完了」をタップして作成し、開きます。"
 
+extract = "ここに解凍"
 [editor]
 cut = "切り取り"
 copy = "コピー"
@@ -1657,6 +1662,12 @@ note = "これらのツールは復号済みのデータパーティションで
 done = "消去しました。"
 nothing = "消去するものはありません。"
 
+clear_root = "Root データを削除"
+clear_root_sub = "/data/adb のモジュール、設定、許可を削除"
+clear_root_what = "/data/adb フォルダ全体を削除します。Magisk / KernelSU / APatch のモジュール、設定、許可記録を削除しますが、変更された boot は元に戻しません。Root を完全に外すには、削除後に公式 boot またはイメージを書き込んでください。"
+clean_junk = "キャッシュと不要ファイルを掃除"
+clean_junk_sub = "Dalvik キャッシュ、システムキャッシュ、クラッシュログ、一時ファイルを空にする"
+clean_junk_what = "/data/dalvik-cache、/data/cache、/data/system/dropbox、package_cache、/data/resource-cache、/data/tombstones、/data/anr、/data/local/tmp の中身を空にします。アプリデータは残ります。次回の初回起動は遅くなる場合があります。"
 [partimg]
 reading = "パーティション一覧を読み込み中…"
 empty = "バックアップできるパーティションがありません"

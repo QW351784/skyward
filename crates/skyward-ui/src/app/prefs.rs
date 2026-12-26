@@ -30,6 +30,9 @@ pub enum Switch {
     /// Write Skyward back into the recovery partitions an install writes
     /// over.
     KeepRecovery,
+    /// Reboot to the system by itself once the install and the flash queue
+    /// finish successfully.
+    AutoReboot,
     Wlan,
     /// Show the password typed rather than a dot for each character.
     ShowPassword,

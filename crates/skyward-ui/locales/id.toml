@@ -582,6 +582,8 @@ resize_super = "Geser untuk memperluas"
 clear_lockscreen = "Geser untuk menghapus kunci layar"
 clear_battery = "Geser untuk menghapus statistik baterai"
 backup_image = "Geser untuk mencadangkan gambar"
+clear_root = "Geser untuk menghapus data root"
+clean_junk = "Geser untuk membersihkan sampah"
 [page]
 home = "Beranda"
 wlan = "Wi-Fi"
@@ -744,6 +746,8 @@ verify_signatures_note = "Jika aktif, hanya zip yang ditandatangani dengan kunci
 flash_skyward_again = "Flash ulang Skyward"
 flash_skyward_again_note = "Jika aktif, Skyward di-flash kembali ke partisi recovery yang ditimpa oleh update sistem atau zip flashable."
 
+auto_reboot = "Mulai ulang setelah pemasangan"
+auto_reboot_note = "Me-restart ke sistem sendiri setelah paket atau seluruh antrean flash berhasil. Jika skrip meminta menghapus data, restart menunggu penghapusan selesai."
 [install.title]
 from_computer = "Instal dari komputer"
 from_storage = "Instal dari penyimpanan internal"
@@ -1141,6 +1145,7 @@ new_folder_note = "Nama tidak boleh berisi “/”. Ketuk Selesai untuk membuat 
 new_file = "File baru"
 new_file_note = "Nama tidak boleh berisi “/”. Ketuk Selesai untuk membuat file dan membukanya."
 
+extract = "Ekstrak di sini"
 [editor]
 cut = "Potong"
 copy = "Salin"
@@ -1657,6 +1662,12 @@ note = "Alat ini hanya bekerja pada partisi data yang sudah didekripsi; menghapu
 done = "Dihapus."
 nothing = "Tidak ada yang perlu dihapus."
 
+clear_root = "Hapus data root"
+clear_root_sub = "Hapus modul, pengaturan, dan izin di /data/adb"
+clear_root_what = "Menghapus seluruh folder /data/adb. Ini menghapus modul, pengaturan, dan izin Magisk / KernelSU / APatch, tetapi tidak memulihkan boot yang diubah; untuk menghapus root sepenuhnya, flash kembali boot atau image asli setelahnya."
+clean_junk = "Bersihkan cache dan sampah"
+clean_junk_sub = "Kosongkan cache Dalvik dan sistem, log crash, dan file sementara"
+clean_junk_what = "Mengosongkan /data/dalvik-cache, /data/cache, /data/system/dropbox, package_cache, /data/resource-cache, /data/tombstones, /data/anr, dan /data/local/tmp. Data aplikasi tetap; boot pertama sesudahnya bisa lebih lama."
 [partimg]
 reading = "Membaca daftar partisi…"
 empty = "Tidak ada partisi untuk dicadangkan"

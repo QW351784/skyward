@@ -17,6 +17,8 @@ pub enum Task {
     Copy { from: Vec<PathBuf>, into: PathBuf, clash: Clash, ownership: Ownership },
     Move { from: Vec<PathBuf>, into: PathBuf, clash: Clash, ownership: Ownership },
     Delete { paths: Vec<PathBuf> },
+    /// Unpack a zip archive into a new folder beside it.
+    Extract { archive: PathBuf, into: PathBuf },
     /// Give the data partition's files the labels the rules in `rules`
     /// give them.
     Relabel { rules: Vec<PathBuf> },
@@ -64,6 +66,18 @@ impl Worker {
                     skyward_files::move_into(&from, &into, clash, ownership, &stop, &mut progress)
                 }
                 Task::Delete { paths } => skyward_files::delete(&paths, &stop, &mut progress),
+                Task::Extract { archive, into } => {
+                    let mut p = |e: skyward_install::ExtractProgress| {
+                        progress(Progress {
+                            bytes: e.bytes,
+                            total_bytes: e.total_bytes,
+                            entries: e.finished,
+                            total_entries: e.total_entries,
+                            finished: e.finished,
+                        });
+                    };
+                    skyward_install::extract_zip(&archive, &into, &|| stop.load(Ordering::Relaxed), &mut p).map(|_| ())
+                }
                 Task::Relabel { rules } => relabel::run(&rules, &stop, &mut |r| report(Event::Relabeling(r))),
             };
             // Work that stops or fails shows how far it came in the end.
@@ -72,7 +86,7 @@ impl Worker {
             }
             tell.tell(Event::Ended(match ended {
                 Ok(()) => End::Done,
-                Err(e) if e.is::<Cancelled>() => End::Stopped,
+                Err(e) if e.is::<Cancelled>() || e.is::<skyward_install::ExtractCancelled>() => End::Stopped,
                 Err(e) => End::Failed(format!("{e:#}")),
             }));
         })?;

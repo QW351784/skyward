@@ -96,6 +96,7 @@ pub enum FileTask {
     Copy { paths: Vec<String>, into: String },
     Move { paths: Vec<String>, into: String },
     Delete { paths: Vec<String> },
+    Extract { path: String, into: String },
 }
 
 impl FileTask {
@@ -103,6 +104,7 @@ impl FileTask {
     pub fn paths(&self) -> &[String] {
         match self {
             FileTask::Copy { paths, .. } | FileTask::Move { paths, .. } | FileTask::Delete { paths } => paths,
+            FileTask::Extract { path, .. } => std::slice::from_ref(path),
         }
     }
 }
@@ -393,6 +395,7 @@ impl App {
             (JobEnd::Done, FileTask::Copy { .. }) => Some(texts::toast::COPIED),
             (JobEnd::Done, FileTask::Move { .. }) => Some(texts::toast::MOVED),
             (JobEnd::Done, FileTask::Delete { .. }) => Some(texts::toast::DELETED),
+            (JobEnd::Done, FileTask::Extract { .. }) => Some(texts::toast::COPIED),
             _ => None,
         };
         job.outcome = Some(end);
@@ -645,6 +648,25 @@ mod tests {
         assert_eq!(app.state.file.as_ref().map(|e| e.name.as_str()), Some("DCIM"));
         assert!(app.touch(Touch::Up(0), &f, 1500).is_empty(), "lifting does not open the folder as well");
         assert_eq!(app.screen(), Screen::FileInfo);
+    }
+
+    #[test]
+    fn extracting_a_zip_targets_a_folder_beside_it_without_the_extension() {
+        let (f, i) = (fonts(), info());
+        let mut app = App::new(Screen::Files, W, H, PPD);
+        app.set_files("/sdcard".into(), Ok(vec![entry("pack.ZIP", FileKind::File)]), LISTED);
+        app.state.file = Some(entry("pack.ZIP", FileKind::File));
+        app.stack.push((Screen::FileInfo, 0.0, Focus::Unset));
+        assert_eq!(
+            tap(&mut app, &f, &i, Action::ExtractEntry),
+            vec![Effect::ExtractZip { from: "/sdcard/pack.ZIP".into(), into: "/sdcard/pack".into() }]
+        );
+        app.file_job_started(FileTask::Extract { path: "/sdcard/pack.ZIP".into(), into: "/sdcard/pack".into() });
+        assert_eq!(app.screen(), Screen::FileJob);
+        app.file_progress((10, 20), (1, 4), 1);
+        app.file_job_ended(JobEnd::Done, 0);
+        assert_eq!(app.screen(), Screen::Files);
+        assert_eq!(app.state.job, None);
     }
 
     #[test]

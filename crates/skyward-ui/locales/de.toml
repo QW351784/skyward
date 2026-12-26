@@ -587,6 +587,8 @@ resize_super = "Zum Erweitern schieben"
 clear_lockscreen = "Zum Löschen des Sperrbildschirms schieben"
 clear_battery = "Zum Löschen der Akku-Statistik schieben"
 backup_image = "Zum Sichern des Abbilds schieben"
+clear_root = "Zum Löschen der Root-Daten schieben"
+clean_junk = "Zum Bereinigen von Müll schieben"
 [page]
 home = "Startseite"
 wlan = "WLAN"
@@ -750,6 +752,8 @@ verify_signatures_note = "Wenn aktiviert, werden nur Zips installiert, die mit d
 flash_skyward_again = "Skyward erneut flashen"
 flash_skyward_again_note = "Wenn aktiviert, kommt Skyward zurück in die recovery-Partitionen, die ein Systemupdate oder ein flashbares Zip überschreibt."
 
+auto_reboot = "Nach Installation neu starten"
+auto_reboot_note = "Startet nach erfolgreichem Paket oder Abschluss der Flash-Warteschlange selbst ins System neu. Fordert ein Skript das Löschen von Daten an, wartet der Neustart darauf."
 [install.title]
 from_computer = "Vom Computer installieren"
 from_storage = "Aus internem Speicher installieren"
@@ -1152,6 +1156,7 @@ new_folder_note = "Ein Name darf kein „/“ enthalten. Tippe zum Erstellen auf
 new_file = "Neue Datei"
 new_file_note = "Ein Name darf kein „/“ enthalten. Tippe zum Erstellen und Öffnen auf „Fertig“."
 
+extract = "Hier entpacken"
 [editor]
 cut = "Ausschneiden"
 copy = "Kopieren"
@@ -1671,6 +1676,12 @@ note = "Diese Werkzeuge wirken nur auf einer bereits entschlüsselten Datenparti
 done = "Gelöscht."
 nothing = "Nichts zu löschen."
 
+clear_root = "Root-Daten löschen"
+clear_root_sub = "Module, Einstellungen und Freigaben in /data/adb entfernen"
+clear_root_what = "Löscht das gesamte Verzeichnis /data/adb. Dadurch werden Module, Einstellungen und Freigaben von Magisk / KernelSU / APatch entfernt, ein geändertes boot aber nicht wiederhergestellt; um Root vollständig zu entfernen, danach das Stock-boot bzw. -Image flashen."
+clean_junk = "Caches und Müll bereinigen"
+clean_junk_sub = "Dalvik- und System-Caches, Absturzprotokolle und temporäre Dateien löschen"
+clean_junk_what = "Leert /data/dalvik-cache, /data/cache, /data/system/dropbox, package_cache, /data/resource-cache, /data/tombstones, /data/anr und /data/local/tmp. App-Daten bleiben erhalten; der erste Start danach kann länger dauern."
 [partimg]
 reading = "Partitionsliste wird gelesen…"
 empty = "Keine Partitionen zum Sichern"

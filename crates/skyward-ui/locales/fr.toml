@@ -592,6 +592,8 @@ resize_super = "Glisser pour agrandir"
 clear_lockscreen = "Glisser pour effacer l’écran de verrouillage"
 clear_battery = "Glisser pour effacer les stats de batterie"
 backup_image = "Glisser pour sauvegarder l’image"
+clear_root = "Glisser pour effacer les données root"
+clean_junk = "Glisser pour nettoyer les fichiers inutiles"
 [page]
 home = "Accueil"
 wlan = "Wi-Fi"
@@ -756,6 +758,8 @@ verify_signatures_note = "Si cette option est activée, seuls les zip signés av
 flash_skyward_again = "Reflasher Skyward"
 flash_skyward_again_note = "Si cette option est activée, Skyward est reflashé dans les partitions recovery qu’une mise à jour du système ou un zip flashable écrase."
 
+auto_reboot = "Redémarrer après l’installation"
+auto_reboot_note = "Redémarre seul vers le système une fois le paquet ou toute la file de flash réussie. Si un script demande d’effacer des données, le redémarrage attend la fin de l’effacement."
 [install.title]
 from_computer = "Installer depuis un ordinateur"
 from_storage = "Installer depuis le stockage interne"
@@ -1163,6 +1167,7 @@ new_folder_note = "Un nom ne peut pas contenir «\u00A0/\u00A0». Appuyez sur «
 new_file = "Nouveau fichier"
 new_file_note = "Un nom ne peut pas contenir « / ». Appuyez sur « Terminé » pour créer le fichier et l’ouvrir."
 
+extract = "Extraire ici"
 [editor]
 cut = "Couper"
 copy = "Copier"
@@ -1685,6 +1690,12 @@ note = "Ces outils ne fonctionnent que sur une partition de données déjà déc
 done = "Effacé."
 nothing = "Rien à effacer."
 
+clear_root = "Effacer les données root"
+clear_root_sub = "Supprime les modules, réglages et autorisations dans /data/adb"
+clear_root_what = "Supprime tout le dossier /data/adb. Cela retire les modules, réglages et autorisations de Magisk / KernelSU / APatch, mais ne restaure pas le boot modifié ; pour retirer complètement root, reflashez ensuite le boot ou l’image d’origine."
+clean_junk = "Nettoyer caches et fichiers inutiles"
+clean_junk_sub = "Vider les caches Dalvik et système, journaux de plantage et fichiers temporaires"
+clean_junk_what = "Vide /data/dalvik-cache, /data/cache, /data/system/dropbox, package_cache, /data/resource-cache, /data/tombstones, /data/anr et /data/local/tmp. Les données des applications sont conservées ; le premier démarrage suivant peut être plus lent."
 [partimg]
 reading = "Lecture de la liste des partitions…"
 empty = "Aucune partition à sauvegarder"

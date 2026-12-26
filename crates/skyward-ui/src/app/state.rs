@@ -129,11 +129,13 @@ impl SuperPartition {
 pub enum Tool {
     Lockscreen,
     BatteryStats,
+    ClearRoot,
+    CleanJunk,
 }
 
 impl Tool {
     /// The tools in the order their page lists them.
-    pub const ALL: [Tool; 2] = [Tool::Lockscreen, Tool::BatteryStats];
+    pub const ALL: [Tool; 4] = [Tool::Lockscreen, Tool::BatteryStats, Tool::ClearRoot, Tool::CleanJunk];
 }
 
 /// A physical partition under `/dev/block/by-name`, with the bytes it holds.
@@ -269,6 +271,9 @@ pub struct State {
     /// Skyward goes back into the recovery partitions an install writes
     /// over.
     pub keep_recovery: bool,
+    /// Reboot to the system by itself after the installed package or the
+    /// flash queue finishes successfully.
+    pub auto_reboot: bool,
     /// How Skyward went back into the recovery partitions the install
     /// wrote over, where it did.
     pub reflash: Option<Reflash>,
@@ -488,6 +493,7 @@ impl Default for State {
             check_signature: false,
             recovery_partitions: false,
             keep_recovery: true,
+            auto_reboot: false,
             reflash: None,
             mounts: Ok(Vec::new()),
             mount_failure: None,

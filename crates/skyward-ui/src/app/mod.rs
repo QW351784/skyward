@@ -473,6 +473,9 @@ pub enum Action {
     Unpick,
     /// Give the entry the file page shows a new name.
     RenameEntry,
+    /// Unpack the zip the file page shows beside itself, into a folder
+    /// named after the archive.
+    ExtractEntry,
     /// Open the file the file page shows to edit it.
     EditEntry,
     /// Install the file the file page shows.
@@ -720,6 +723,8 @@ pub enum Effect {
     SaveText { path: String, bytes: Vec<u8> },
     /// Delete entries, folders whole.
     Delete(Vec<String>),
+    /// Unpack the zip archive at `from` into the new folder `into`.
+    ExtractZip { from: String, into: String },
     /// Stop the work on files under way.
     StopJob,
     /// Give the data partition's files the SELinux labels the installed

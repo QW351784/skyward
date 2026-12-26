@@ -592,6 +592,8 @@ resize_super = "Scorri per espandere"
 clear_lockscreen = "Scorri per cancellare il blocco schermo"
 clear_battery = "Scorri per cancellare le statistiche batteria"
 backup_image = "Scorri per salvare l’immagine"
+clear_root = "Scorri per cancellare i dati root"
+clean_junk = "Scorri per pulire file inutili"
 [page]
 home = "Home"
 wlan = "Wi-Fi"
@@ -756,6 +758,8 @@ verify_signatures_note = "Se attivo, vengono installati solo gli zip firmati con
 flash_skyward_again = "Flasha di nuovo Skyward"
 flash_skyward_again_note = "Se attivo, Skyward viene flashato di nuovo nelle partizioni recovery sovrascritte da un aggiornamento di sistema o da uno zip flashabile."
 
+auto_reboot = "Riavvia dopo l’installazione"
+auto_reboot_note = "Riavvia da solo al sistema quando il pacchetto o l’intera coda di flash riesce. Se uno script chiede di cancellare dati, il riavvio attende la fine della cancellazione."
 [install.title]
 from_computer = "Installa da un computer"
 from_storage = "Installa dalla memoria interna"
@@ -1163,6 +1167,7 @@ new_folder_note = "Un nome non può contenere “/”. Tocca Fine per creare la 
 new_file = "Nuovo file"
 new_file_note = "Un nome non può contenere “/”. Tocca Fine per creare il file e aprirlo."
 
+extract = "Estrai qui"
 [editor]
 cut = "Taglia"
 copy = "Copia"
@@ -1685,6 +1690,12 @@ note = "Questi strumenti funzionano solo su una partizione dati già decifrata; 
 done = "Cancellato."
 nothing = "Niente da cancellare."
 
+clear_root = "Cancella dati root"
+clear_root_sub = "Elimina moduli, impostazioni e autorizzazioni in /data/adb"
+clear_root_what = "Elimina l’intera cartella /data/adb. Rimuove moduli, impostazioni e autorizzazioni di Magisk / KernelSU / APatch, ma non ripristina il boot modificato; per togliere del tutto root, riflashare dopo il boot o l’immagine originale."
+clean_junk = "Pulisci cache e file inutili"
+clean_junk_sub = "Svuota cache Dalvik e di sistema, log di crash e file temporanei"
+clean_junk_what = "Svuota /data/dalvik-cache, /data/cache, /data/system/dropbox, package_cache, /data/resource-cache, /data/tombstones, /data/anr e /data/local/tmp. I dati delle app restano; il primo avvio successivo può richiedere più tempo."
 [partimg]
 reading = "Lettura dell’elenco delle partizioni…"
 empty = "Nessuna partizione da salvare"

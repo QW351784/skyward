@@ -139,6 +139,7 @@ impl App {
                     Switch::Verify => &mut self.state.verify,
                     Switch::Signature => &mut self.state.check_signature,
                     Switch::KeepRecovery => &mut self.state.keep_recovery,
+                    Switch::AutoReboot => &mut self.state.auto_reboot,
                     Switch::ShowPassword => &mut self.state.show_password,
                     Switch::KeepBackups => &mut self.state.keep_backups,
                     Switch::KeepSystems => &mut self.state.keep_systems,
@@ -345,6 +346,19 @@ impl App {
                 self.state.new_name = self.state.file.as_ref().expect("the file page shows an entry").name.as_str().into();
                 self.state.layer = Layer::Letters;
                 self.open(Screen::Rename);
+            }
+            Action::ExtractEntry => {
+                let from = self.entry_path();
+                let path = std::path::Path::new(&from);
+                let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+                let stem = if name.len() > 4 && name[name.len() - 4..].eq_ignore_ascii_case(".zip") {
+                    &name[..name.len() - 4]
+                } else {
+                    name.as_str()
+                };
+                let stem = if stem.is_empty() { "extracted" } else { stem };
+                let into = path.with_file_name(stem).to_string_lossy().into_owned();
+                return vec![Effect::ExtractZip { from, into }];
             }
             Action::EditEntry => return vec![Effect::OpenText(self.entry_path())],
             Action::InstallEntry => {

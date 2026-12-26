@@ -172,6 +172,8 @@ pub fn confirm_label(which: Confirm, s: &State) -> (&'static str, bool) {
             match s.tool_chosen {
                 Tool::Lockscreen => confirm::CLEAR_LOCKSCREEN,
                 Tool::BatteryStats => confirm::CLEAR_BATTERY,
+                Tool::ClearRoot => confirm::CLEAR_ROOT,
+                Tool::CleanJunk => confirm::CLEAN_JUNK,
             },
             true,
         ),
@@ -1062,6 +1064,10 @@ pub fn install(cx: &Ctx) -> Frame {
         out.extend(hits(&options.rows, &[Action::Toggle(Switch::KeepRecovery)]));
         y = widgets::footnote(&mut c, t, f, options.bottom, l.pick(texts::install::FLASH_SKYWARD_AGAIN_NOTE));
     }
+    let reboot = Row::new(l.pick(texts::install::AUTO_REBOOT)).trail(Trail::Switch(cx.state.auto_reboot));
+    let auto = widgets::list(&mut c, t, f, y + t.m.card_gap, &[reboot]);
+    out.extend(hits(&auto.rows, &[Action::Toggle(Switch::AutoReboot)]));
+    y = widgets::footnote(&mut c, t, f, auto.bottom, l.pick(texts::install::AUTO_REBOOT_NOTE));
     // TWRP's flash queue: packages lined up on the Install page, flashed
     // one after another from the top.
     y = widgets::section(&mut c, t, f, y, l.pick(texts::queue::TITLE));
@@ -2572,12 +2578,18 @@ pub fn tools(cx: &Ctx) -> Frame {
     let mut c = long_page(cx);
     let mut out = Vec::new();
     let top = t.m.content_top;
-    let rows = [
-        Row::new(l.pick(texts::tools::LOCKSCREEN)).subtitle(l.pick(texts::tools::LOCKSCREEN_SUB)),
-        Row::new(l.pick(texts::tools::BATTERY)).subtitle(l.pick(texts::tools::BATTERY_SUB)),
-    ];
+    let rows: Vec<Row> = Tool::ALL
+        .iter()
+        .map(|tool| match tool {
+            Tool::Lockscreen => Row::new(l.pick(texts::tools::LOCKSCREEN)).subtitle(l.pick(texts::tools::LOCKSCREEN_SUB)),
+            Tool::BatteryStats => Row::new(l.pick(texts::tools::BATTERY)).subtitle(l.pick(texts::tools::BATTERY_SUB)),
+            Tool::ClearRoot => Row::new(l.pick(texts::tools::CLEAR_ROOT)).subtitle(l.pick(texts::tools::CLEAR_ROOT_SUB)),
+            Tool::CleanJunk => Row::new(l.pick(texts::tools::CLEAN_JUNK)).subtitle(l.pick(texts::tools::CLEAN_JUNK_SUB)),
+        })
+        .collect();
     let list = widgets::list(&mut c, t, f, top, &rows);
-    out.extend(hits(&list.rows, &[Action::OpenTool(Tool::Lockscreen), Action::OpenTool(Tool::BatteryStats)]));
+    let opens: Vec<Action> = Tool::ALL.iter().map(|tool| Action::OpenTool(*tool)).collect();
+    out.extend(hits(&list.rows, &opens));
     let mut y = widgets::footnote(&mut c, t, f, list.bottom, l.pick(texts::tools::NOTE));
     if !s.data.storage_open() {
         y = widgets::footnote(&mut c, t, f, y, l.pick(texts::tools::LOCKED));
@@ -2595,6 +2607,8 @@ pub fn tool_detail(cx: &Ctx) -> Frame {
     let (title, what) = match s.tool_chosen {
         Tool::Lockscreen => (l.pick(texts::tools::LOCKSCREEN), l.pick(texts::tools::LOCKSCREEN_WHAT)),
         Tool::BatteryStats => (l.pick(texts::tools::BATTERY), l.pick(texts::tools::BATTERY_WHAT)),
+        Tool::ClearRoot => (l.pick(texts::tools::CLEAR_ROOT), l.pick(texts::tools::CLEAR_ROOT_WHAT)),
+        Tool::CleanJunk => (l.pick(texts::tools::CLEAN_JUNK), l.pick(texts::tools::CLEAN_JUNK_WHAT)),
     };
     let y = widgets::paragraph(&mut c, t, f, top, what);
     let y = widgets::footnote(&mut c, t, f, y, l.pick(texts::tools::NOTE));
@@ -3724,6 +3738,11 @@ pub fn file_info(cx: &Ctx) -> Frame {
         acts.push(Action::InstallEntry);
     }
     if e.kind == FileKind::File {
+        let zip = Path::new(&e.name).extension().is_some_and(|ext| ext.eq_ignore_ascii_case("zip"));
+        if zip {
+            rows.push(Row::new(l.pick(texts::files::EXTRACT)));
+            acts.push(Action::ExtractEntry);
+        }
         rows.push(Row::new(l.pick(texts::files::EDIT)));
         acts.push(Action::EditEntry);
     }
@@ -3913,9 +3932,9 @@ pub fn file_job(cx: &Ctx) -> Frame {
     // counted in entries.
     let (detail, done) = match (job.progress, &job.task) {
         (None, _) => (l.pick(texts::installing::GETTING_READY).to_string(), 0.0),
-        (Some((bytes, _)), FileTask::Copy { .. }) if bytes.1 > 0 => (said::copied_of(l, fmt::file_size(bytes.0), fmt::file_size(bytes.1)), share(bytes)),
+        (Some((bytes, _)), FileTask::Copy { .. } | FileTask::Extract { .. }) if bytes.1 > 0 => (said::copied_of(l, fmt::file_size(bytes.0), fmt::file_size(bytes.1)), share(bytes)),
         (Some((bytes, _)), FileTask::Move { .. }) if bytes.1 > 0 => (said::moved_of(l, fmt::file_size(bytes.0), fmt::file_size(bytes.1)), share(bytes)),
-        (Some((_, entries)), FileTask::Copy { .. }) => (said::copied_items(l, entries.0, entries.1), share(entries)),
+        (Some((_, entries)), FileTask::Copy { .. } | FileTask::Extract { .. }) => (said::copied_items(l, entries.0, entries.1), share(entries)),
         (Some((_, entries)), FileTask::Move { .. }) => (said::moved_items(l, entries.0, entries.1), share(entries)),
         (Some((_, entries)), FileTask::Delete { .. }) => (said::deleted_items(l, entries.0, entries.1), share(entries)),
     };
@@ -3933,10 +3952,10 @@ pub fn file_job(cx: &Ctx) -> Frame {
         }
         Some(end) => {
             let why = match (end, &job.task) {
-                (JobEnd::Stopped, FileTask::Copy { .. }) => l.pick(said::COPY_STOPPED).to_string(),
+                (JobEnd::Stopped, FileTask::Copy { .. } | FileTask::Extract { .. }) => l.pick(said::COPY_STOPPED).to_string(),
                 (JobEnd::Stopped, FileTask::Move { .. }) => l.pick(said::MOVE_STOPPED).to_string(),
                 (JobEnd::Stopped, FileTask::Delete { .. }) => l.pick(said::DELETE_STOPPED).to_string(),
-                (JobEnd::Failed(why), FileTask::Copy { .. }) => said::copy_failed(l, why),
+                (JobEnd::Failed(why), FileTask::Copy { .. } | FileTask::Extract { .. }) => said::copy_failed(l, why),
                 (JobEnd::Failed(why), FileTask::Move { .. }) => said::move_failed(l, why),
                 (JobEnd::Failed(why), FileTask::Delete { .. }) => said::delete_failed(l, why),
                 (JobEnd::Done, _) => unreachable!("work done leaves its page"),
@@ -3946,7 +3965,7 @@ pub fn file_job(cx: &Ctx) -> Frame {
             let mut y = y;
             if paths.len() > 1 {
                 let (did, left) = match &job.task {
-                    FileTask::Copy { .. } => (said::COPIED, said::NOT_COPIED),
+                    FileTask::Copy { .. } | FileTask::Extract { .. } => (said::COPIED, said::NOT_COPIED),
                     FileTask::Move { .. } => (said::MOVED, said::NOT_MOVED),
                     FileTask::Delete { .. } => (said::DELETED, said::NOT_DELETED),
                 };
@@ -3960,8 +3979,8 @@ pub fn file_job(cx: &Ctx) -> Frame {
         }
     }
     let title = l.pick(match (&job.task, job.outcome.is_none()) {
-        (FileTask::Copy { .. }, true) => said::COPYING,
-        (FileTask::Copy { .. }, false) => said::COPY_INCOMPLETE,
+        (FileTask::Copy { .. } | FileTask::Extract { .. }, true) => said::COPYING,
+        (FileTask::Copy { .. } | FileTask::Extract { .. }, false) => said::COPY_INCOMPLETE,
         (FileTask::Move { .. }, true) => said::MOVING,
         (FileTask::Move { .. }, false) => said::MOVE_INCOMPLETE,
         (FileTask::Delete { .. }, true) => said::DELETING,

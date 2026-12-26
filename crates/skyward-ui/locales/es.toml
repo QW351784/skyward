@@ -592,6 +592,8 @@ resize_super = "Desliza para ampliar"
 clear_lockscreen = "Desliza para borrar el bloqueo de pantalla"
 clear_battery = "Desliza para borrar las estadísticas de batería"
 backup_image = "Desliza para respaldar la imagen"
+clear_root = "Desliza para borrar los datos de root"
+clean_junk = "Desliza para limpiar la basura"
 [page]
 home = "Inicio"
 wlan = "Wi-Fi"
@@ -756,6 +758,8 @@ verify_signatures_note = "Si está activado, solo se instalan zips firmados con 
 flash_skyward_again = "Volver a flashear Skyward"
 flash_skyward_again_note = "Si está activado, Skyward vuelve a las particiones recovery que una actualización del sistema o un zip flasheable sobrescriban."
 
+auto_reboot = "Reiniciar al terminar la instalación"
+auto_reboot_note = "Reinicia solo al sistema cuando el paquete o toda la cola de flasheo termina con éxito. Si un script pide borrar datos, el reinicio espera a que termine el borrado."
 [install.title]
 from_computer = "Instalar desde una computadora"
 from_storage = "Instalar desde almacenamiento interno"
@@ -1163,6 +1167,7 @@ new_folder_note = "Un nombre no puede contener “/”. Toca Listo para crear la
 new_file = "Nuevo archivo"
 new_file_note = "Un nombre no puede contener “/”. Toca Listo para crear el archivo y abrirlo."
 
+extract = "Extraer aquí"
 [editor]
 cut = "Cortar"
 copy = "Copiar"
@@ -1685,6 +1690,12 @@ note = "Estas herramientas solo funcionan con la partición de datos ya descifra
 done = "Borrado."
 nothing = "No hay nada que borrar."
 
+clear_root = "Borrar datos de root"
+clear_root_sub = "Elimina los módulos, ajustes y permisos de /data/adb"
+clear_root_what = "Elimina toda la carpeta /data/adb. Quita los módulos, ajustes y permisos de Magisk / KernelSU / APatch, pero no restaura el boot modificado; para quitar root por completo, vuelve a flashear el boot o la imagen original."
+clean_junk = "Limpiar cachés y basura"
+clean_junk_sub = "Vacía cachés Dalvik y del sistema, registros de fallos y archivos temporales"
+clean_junk_what = "Vacía /data/dalvik-cache, /data/cache, /data/system/dropbox, package_cache, /data/resource-cache, /data/tombstones, /data/anr y /data/local/tmp. Los datos de las apps se conservan; el primer inicio posterior puede tardar más."
 [partimg]
 reading = "Leyendo la lista de particiones…"
 empty = "No hay particiones para respaldar"
