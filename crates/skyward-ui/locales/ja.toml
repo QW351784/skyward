@@ -748,6 +748,12 @@ flash_skyward_again_note = "オンにすると、システムアップデート�
 
 auto_reboot = "インストール後に再起動"
 auto_reboot_note = "パッケージまたはフラッシュキューの全日程が成功すると、自動的にシステムへ再起動します。スクリプトがデータ消去を要求した場合は、消去完了後に再起動します。"
+backup_before_flash = "書き込み前に起動イメージをバックアップ"
+verify_digest = "インストール前に SHA-256 を検証"
+clean_after_flash = "書き込み後にキャッシュを消去"
+avb_after_flash = "書き込み後に AVB 検証を無効化"
+digest_bad = "パッケージの SHA-256 検証に失敗したため書き込みを停止しました"
+backup_failed = "書き込み前のバックアップに失敗しました。空き容量を確認してください"
 [install.title]
 from_computer = "パソコンからインストール"
 from_storage = "内部ストレージからインストール"

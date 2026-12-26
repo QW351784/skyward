@@ -875,22 +875,7 @@ fn run_tool(tool: Tool) -> Result<bool> {
             }
             Ok(true)
         }
-        Tool::CleanJunk => {
-            let mut removed = false;
-            for dir in [
-                "/data/dalvik-cache",
-                "/data/cache",
-                "/data/system/dropbox",
-                "/data/system/package_cache",
-                "/data/resource-cache",
-                "/data/tombstones",
-                "/data/anr",
-                "/data/local/tmp",
-            ] {
-                removed |= empty_dir(Path::new(dir))?;
-            }
-            Ok(removed)
-        }
+        Tool::CleanJunk => clean_junk_caches(),
     }
 }
 
@@ -919,6 +904,87 @@ fn empty_dir(dir: &Path) -> Result<bool> {
         removed = true;
     }
     Ok(removed)
+}
+
+/// Empty the caches and junk directories a successful flash leaves stale,
+/// keeping each directory itself and all application data.
+fn clean_junk_caches() -> Result<bool> {
+    let mut removed = false;
+    for dir in [
+        "/data/dalvik-cache",
+        "/data/cache",
+        "/data/system/dropbox",
+        "/data/system/package_cache",
+        "/data/resource-cache",
+        "/data/tombstones",
+        "/data/anr",
+        "/data/local/tmp",
+    ] {
+        removed |= empty_dir(Path::new(dir))?;
+    }
+    Ok(removed)
+}
+
+/// Whether the package beside a .sha256/.sha256sum file matches it. No
+/// sidecar means nothing to check, so the package may go in.
+fn package_digest_ok(path: &Path) -> Result<bool> {
+    match skyward_install::verify_sha256_sidecar(path)? {
+        None | Some(true) => Ok(true),
+        Some(false) => Ok(false),
+    }
+}
+
+/// Copy the current slot's boot-class images to
+/// Skyward/preflash/<millis>/ before a package is opened. Returns the
+/// new folder, or None when data is closed or the phone has none of
+/// those partitions. A failed copy is reported to the caller.
+fn preflash_backup() -> Result<Option<PathBuf>> {
+    if !Path::new("/data/system").is_dir() {
+        return Ok(None);
+    }
+    let by_name = Path::new(skyward_block::BY_NAME);
+    if !by_name.is_dir() {
+        return Ok(None);
+    }
+    let suffix = skyward_vab::current_slot().ok().flatten().map(|slot| slot.suffix()).unwrap_or_default();
+    let root = Path::new("/data/media/0/Skyward/preflash");
+    fs::create_dir_all(root).with_context(|| format!("make {}", root.display()))?;
+    let mut stamp = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+    let dir = loop {
+        let candidate = root.join(format!("{stamp}"));
+        if !candidate.exists() {
+            break candidate;
+        }
+        stamp += 1;
+    };
+    fs::create_dir(&dir).with_context(|| format!("make {}", dir.display()))?;
+    let mut copied = 0;
+    for base in ["boot", "init_boot", "vendor_boot", "recovery"] {
+        let name = if suffix.is_empty() { base.to_string() } else { format!("{base}{suffix}") };
+        let source = by_name.join(&name);
+        if !source.exists() {
+            continue;
+        }
+        let target = dir.join(format!("{name}.img"));
+        let temporary = dir.join(format!("{name}.img.part"));
+        let mut input = fs::File::open(&source).with_context(|| format!("open {}", source.display()))?;
+        let mut output = fs::File::create(&temporary).with_context(|| format!("make {}", temporary.display()))?;
+        if let Err(e) = std::io::copy(&mut input, &mut output)
+            .with_context(|| format!("copy {name} to the pre-flash backup"))
+            .and_then(|_| output.sync_all().context("sync the pre-flash backup"))
+            .and_then(|()| fs::rename(&temporary, &target).context("put the pre-flash backup in place"))
+        {
+            let _ = fs::remove_file(&temporary);
+            let _ = fs::remove_dir_all(&dir);
+            return Err(e);
+        }
+        copied += 1;
+    }
+    if copied == 0 {
+        let _ = fs::remove_dir_all(&dir);
+        return Ok(None);
+    }
+    Ok(Some(dir))
 }
 
 /// The physical partitions under by-name that can be copied as raw images,
@@ -1633,7 +1699,7 @@ struct Pages<'a> {
     leave_at: Option<u64>,
     /// After an install whose package asked for data erasing, restart once
     /// that erasing and the rest of the queue are done.
-    auto_reboot_after_erase: bool,
+    after_flash_after_erase: bool,
     installer: Option<Installer>,
     /// The install the system asked for, until the data partition it is in
     /// opens, or the user whose own files hold it unlocks them.
@@ -1931,7 +1997,7 @@ impl<'a> Pages<'a> {
             kept: request.work.lasts(),
             leave: if request.shutdown_after { Target::PowerOff } else { Target::System },
             leave_at: None,
-            auto_reboot_after_erase: false,
+            after_flash_after_erase: false,
             request,
             installer: None,
             pending: None,
@@ -2517,13 +2583,88 @@ impl Pages<'_> {
                 if self.eraser.is_none() && self.leave_at.is_none() {
                     if let Some(next) = self.app.continue_queue(now) {
                         self.effect(next, now)?;
-                    } else if finished && self.app.auto_reboot_ready() {
-                        self.leave_at = Some(now + LEAVE_AFTER_MS);
+                    } else if finished && self.app.after_flash_wanted() {
+                        self.after_flash(now)?;
                     }
-                } else if finished && self.app.auto_reboot_ready() {
-                    self.auto_reboot_after_erase = true;
+                } else if finished && self.app.after_flash_wanted() {
+                    self.after_flash_after_erase = true;
                 }
             }
+        }
+        Ok(())
+    }
+
+    /// Check a package's SHA-256 sidecar and make a pre-flash backup
+    /// when those settings are on, before the installer opens it.
+    fn before_package(&mut self, file: &Path, now: u64) -> Result<()> {
+        if self.app.state.verify_digest {
+            match package_digest_ok(file) {
+                Ok(true) => {}
+                Ok(false) => {
+                    let _ = skyward_sys::kmsg(&format!("SHA-256 mismatch for {}", file.display()));
+                    self.app.report_digest_failed(now);
+                    self.abort_package(now);
+                    return Ok(());
+                }
+                Err(e) => {
+                    let _ = skyward_sys::kmsg(&format!("SHA-256 sidecar check failed for {}: {e:#}", file.display()));
+                    self.app.report_digest_failed(now);
+                    self.abort_package(now);
+                    return Ok(());
+                }
+            }
+        }
+        if self.app.state.backup_before_flash {
+            match preflash_backup() {
+                Ok(Some(dir)) => {
+                    let _ = skyward_sys::kmsg(&format!("pre-flash backup written to {}", dir.display()));
+                }
+                Ok(None) => {}
+                Err(e) => {
+                    let _ = skyward_sys::kmsg(&format!("pre-flash backup failed: {e:#}"));
+                    self.app.report_backup_failed(now);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// End a package before its installer was made, as a cancelled install,
+    /// and stop the flash queue so the next package waits for a retry.
+    fn abort_package(&mut self, now: u64) {
+        self.app.install(skyward_install::Event::Finished(skyward_install::Outcome::Cancelled), now);
+        let _ = self.app.continue_queue(now);
+    }
+
+    /// Run the post-flash work that is switched on after a successful
+    /// install or queue: clear caches, turn AVB verification and dm-verity
+    /// off, and finally restart when asked. Each step is best effort;
+    /// a failure is reported without keeping the phone from restarting.
+    fn after_flash(&mut self, now: u64) -> Result<()> {
+        if !self.app.install_succeeded() {
+            return Ok(());
+        }
+        if self.app.state.clean_after_flash {
+            if let Err(e) = clean_junk_caches() {
+                let _ = skyward_sys::kmsg(&format!("post-flash cache cleanup failed: {e:#}"));
+                self.app.report(&format!("cleanup: {e:#}"), now);
+            } else {
+                let _ = skyward_sys::kmsg("post-flash cache cleanup finished");
+            }
+        }
+        if self.app.state.avb_after_flash {
+            match apply_avb(Some(false), Some(false)) {
+                Ok(_) => {
+                    let _ = skyward_sys::kmsg("post-flash AVB verification and dm-verity are off");
+                }
+                Err(e) => {
+                    let _ = skyward_sys::kmsg(&format!("post-flash AVB change failed: {e:#}"));
+                    self.app.report(&format!("AVB: {e:#}"), now);
+                }
+            }
+        }
+        if self.app.state.auto_reboot {
+            self.leave_at = Some(now + LEAVE_AFTER_MS);
         }
         Ok(())
     }
@@ -2581,7 +2722,7 @@ impl Pages<'_> {
                     if done && self.erase_leaves {
                         self.leave_at = Some(now + LEAVE_AFTER_MS);
                     } else if !done {
-                        self.auto_reboot_after_erase = false;
+                        self.after_flash_after_erase = false;
                     }
                     // Users of a data partition erased whole have no
                     // files left to open.
@@ -2600,11 +2741,13 @@ impl Pages<'_> {
             // erase, and starts once that is done.
             if self.leave_at.is_none() {
                 if let Some(next) = self.app.continue_queue(now) {
-                    self.auto_reboot_after_erase = false;
+                    self.after_flash_after_erase = false;
                     self.effect(next, now)?;
-                } else if self.auto_reboot_after_erase && self.app.auto_reboot_ready() {
-                    self.auto_reboot_after_erase = false;
-                    self.leave_at = Some(now + LEAVE_AFTER_MS);
+                } else if self.after_flash_after_erase {
+                    self.after_flash_after_erase = false;
+                    if self.app.after_flash_wanted() {
+                        self.after_flash(now)?;
+                    }
                 }
             }
         }
@@ -3210,13 +3353,17 @@ impl Pages<'_> {
                 }
             }
             Effect::InstallFile(place, path) => {
+                let file = in_place(place, &path);
+                self.before_package(&file, now)?;
                 if self.may_install(now)? {
-                    self.installer = Some(Installer::open(in_place(place, &path), detach(self.programs.to_vec()), install_options(&self.app))?);
+                    self.installer = Some(Installer::open(file, detach(self.programs.to_vec()), install_options(&self.app))?);
                 }
             }
             Effect::InstallPath(path) => {
+                let file = PathBuf::from(path);
+                self.before_package(&file, now)?;
                 if self.may_install(now)? {
-                    self.installer = Some(Installer::open(PathBuf::from(path), detach(self.programs.to_vec()), install_options(&self.app))?);
+                    self.installer = Some(Installer::open(file, detach(self.programs.to_vec()), install_options(&self.app))?);
                 }
             }
             Effect::Flash { partition, place, pick } => {

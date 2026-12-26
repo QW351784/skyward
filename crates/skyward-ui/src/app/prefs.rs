@@ -33,6 +33,14 @@ pub enum Switch {
     /// Reboot to the system by itself once the install and the flash queue
     /// finish successfully.
     AutoReboot,
+    /// Back up boot-class partitions before a package is opened.
+    BackupBeforeFlash,
+    /// Check the package against a .sha256 sidecar before installing.
+    VerifyDigest,
+    /// Clear caches and junk after a successful flash.
+    CleanAfterFlash,
+    /// Disable AVB verification and dm-verity after a successful flash.
+    AvbAfterFlash,
     Wlan,
     /// Show the password typed rather than a dot for each character.
     ShowPassword,

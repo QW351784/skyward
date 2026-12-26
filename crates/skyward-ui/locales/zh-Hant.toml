@@ -748,6 +748,12 @@ flash_skyward_again_note = "開啟後，安裝系統更新或刷機包時被覆�
 
 auto_reboot = "安裝完成後自動重啟"
 auto_reboot_note = "刷機佇列全部成功後自動重啟到系統；若腳本要求清除資料，會等清除完成後再重啟。"
+backup_before_flash = "刷機前自動備份啟動分區"
+verify_digest = "安裝前校驗 SHA-256"
+clean_after_flash = "刷機後清理快取"
+avb_after_flash = "刷機後停用 AVB 校驗"
+digest_bad = "安裝包 SHA-256 校驗失敗，已停止刷機"
+backup_failed = "刷機前備份失敗，請檢查儲存空間"
 [install.title]
 from_computer = "透過電腦安裝"
 from_storage = "從內部儲存空間安裝"

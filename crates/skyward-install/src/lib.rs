@@ -7,7 +7,7 @@ pub mod adb;
 pub mod asked;
 pub mod blockmap;
 pub mod archive;
-pub use archive::{extract_zip, ExtractCancelled, ExtractProgress};
+pub use archive::{extract_zip, verify_sha256_sidecar, ExtractCancelled, ExtractProgress};
 pub mod commands;
 pub mod fuse;
 pub mod image;

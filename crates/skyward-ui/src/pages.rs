@@ -1064,9 +1064,20 @@ pub fn install(cx: &Ctx) -> Frame {
         out.extend(hits(&options.rows, &[Action::Toggle(Switch::KeepRecovery)]));
         y = widgets::footnote(&mut c, t, f, options.bottom, l.pick(texts::install::FLASH_SKYWARD_AGAIN_NOTE));
     }
-    let reboot = Row::new(l.pick(texts::install::AUTO_REBOOT)).trail(Trail::Switch(cx.state.auto_reboot));
-    let auto = widgets::list(&mut c, t, f, y + t.m.card_gap, &[reboot]);
-    out.extend(hits(&auto.rows, &[Action::Toggle(Switch::AutoReboot)]));
+    let flags = [
+        (texts::install::AUTO_REBOOT, cx.state.auto_reboot, Switch::AutoReboot),
+        (texts::install::BACKUP_BEFORE_FLASH, cx.state.backup_before_flash, Switch::BackupBeforeFlash),
+        (texts::install::VERIFY_DIGEST, cx.state.verify_digest, Switch::VerifyDigest),
+        (texts::install::CLEAN_AFTER_FLASH, cx.state.clean_after_flash, Switch::CleanAfterFlash),
+        (texts::install::AVB_AFTER_FLASH, cx.state.avb_after_flash, Switch::AvbAfterFlash),
+    ];
+    let rows: Vec<Row> = flags
+        .iter()
+        .map(|(key, on, _)| Row::new(l.pick(*key)).trail(Trail::Switch(*on)))
+        .collect();
+    let picks: Vec<Action> = flags.iter().map(|(_, _, sw)| Action::Toggle(*sw)).collect();
+    let auto = widgets::list(&mut c, t, f, y + t.m.card_gap, &rows);
+    out.extend(hits(&auto.rows, &picks));
     y = widgets::footnote(&mut c, t, f, auto.bottom, l.pick(texts::install::AUTO_REBOOT_NOTE));
     // TWRP's flash queue: packages lined up on the Install page, flashed
     // one after another from the top.

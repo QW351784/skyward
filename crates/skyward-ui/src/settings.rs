@@ -88,6 +88,14 @@ pub struct Install {
     /// Reboot to the system by itself once the install and the flash queue
     /// finish successfully.
     pub auto_reboot: bool,
+    /// Back up boot-class images before a package is opened.
+    pub backup_before_flash: bool,
+    /// Check a package against its .sha256/.sha256sum sidecar first.
+    pub verify_digest: bool,
+    /// Empty caches and junk after a successful flash.
+    pub clean_after_flash: bool,
+    /// Disable AVB verification and dm-verity after a successful flash.
+    pub avb_after_flash: bool,
 }
 
 /// What a backup takes and where it goes.
@@ -162,6 +170,10 @@ impl Settings {
                 check_signature: state.check_signature,
                 keep_recovery: state.keep_recovery,
                 auto_reboot: state.auto_reboot,
+                backup_before_flash: state.backup_before_flash,
+                verify_digest: state.verify_digest,
+                clean_after_flash: state.clean_after_flash,
+                avb_after_flash: state.avb_after_flash,
             },
             backup: Backup {
                 parts: names(&state.backup, &PARTS),
@@ -233,6 +245,10 @@ impl Settings {
         state.check_signature = self.install.check_signature;
         state.keep_recovery = self.install.keep_recovery;
         state.auto_reboot = self.install.auto_reboot;
+        state.backup_before_flash = self.install.backup_before_flash;
+        state.verify_digest = self.install.verify_digest;
+        state.clean_after_flash = self.install.clean_after_flash;
+        state.avb_after_flash = self.install.avb_after_flash;
         state.backup = picked(&self.backup.parts, &PARTS);
         match self.backup.to.as_str() {
             STORAGE => state.backup_to = Place::Storage,

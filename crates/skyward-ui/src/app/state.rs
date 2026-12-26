@@ -274,6 +274,16 @@ pub struct State {
     /// Reboot to the system by itself after the installed package or the
     /// flash queue finishes successfully.
     pub auto_reboot: bool,
+    /// Copy boot, init_boot, vendor_boot and recovery images to
+    /// Skyward/preflash before a package is opened.
+    pub backup_before_flash: bool,
+    /// Check a package against a .sha256/.sha256sum file beside it before
+    /// installing.
+    pub verify_digest: bool,
+    /// Empty caches and junk after a successful install or flash queue.
+    pub clean_after_flash: bool,
+    /// Turn AVB verification and dm-verity off after a successful install.
+    pub avb_after_flash: bool,
     /// How Skyward went back into the recovery partitions the install
     /// wrote over, where it did.
     pub reflash: Option<Reflash>,
@@ -494,6 +504,10 @@ impl Default for State {
             recovery_partitions: false,
             keep_recovery: true,
             auto_reboot: false,
+            backup_before_flash: false,
+            verify_digest: false,
+            clean_after_flash: false,
+            avb_after_flash: false,
             reflash: None,
             mounts: Ok(Vec::new()),
             mount_failure: None,

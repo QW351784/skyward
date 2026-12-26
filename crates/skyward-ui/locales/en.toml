@@ -863,6 +863,12 @@ flash_skyward_again_note = "When on, Skyward goes back into the recovery partiti
 # the title of the page that installs.
 auto_reboot = "Reboot after install"
 auto_reboot_note = "Restart to the system by itself once the package or the whole flash queue succeeds. If a script asks to erase data, the restart waits for the erasing to finish."
+backup_before_flash = "Back up boot images before flashing"
+verify_digest = "Verify SHA-256 before install"
+clean_after_flash = "Clear caches after flashing"
+avb_after_flash = "Disable AVB verification after flashing"
+digest_bad = "The package failed its SHA-256 check; flashing stopped"
+backup_failed = "The pre-flash backup failed; check free storage"
 [install.title]
 from_computer = "Install from a computer"
 from_storage = "Install from internal storage"

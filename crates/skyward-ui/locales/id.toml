@@ -748,6 +748,12 @@ flash_skyward_again_note = "Jika aktif, Skyward di-flash kembali ke partisi reco
 
 auto_reboot = "Mulai ulang setelah pemasangan"
 auto_reboot_note = "Me-restart ke sistem sendiri setelah paket atau seluruh antrean flash berhasil. Jika skrip meminta menghapus data, restart menunggu penghapusan selesai."
+backup_before_flash = "Cadangkan image boot sebelum flashing"
+verify_digest = "Verifikasi SHA-256 sebelum pemasangan"
+clean_after_flash = "Bersihkan cache setelah flashing"
+avb_after_flash = "Nonaktifkan verifikasi AVB setelah flashing"
+digest_bad = "Paket gagal pemeriksaan SHA-256; flashing dihentikan"
+backup_failed = "Pencadangan sebelum flashing gagal; periksa ruang penyimpanan"
 [install.title]
 from_computer = "Instal dari komputer"
 from_storage = "Instal dari penyimpanan internal"

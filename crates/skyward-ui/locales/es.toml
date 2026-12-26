@@ -760,6 +760,12 @@ flash_skyward_again_note = "Si está activado, Skyward vuelve a las particiones 
 
 auto_reboot = "Reiniciar al terminar la instalación"
 auto_reboot_note = "Reinicia solo al sistema cuando el paquete o toda la cola de flasheo termina con éxito. Si un script pide borrar datos, el reinicio espera a que termine el borrado."
+backup_before_flash = "Copiar imágenes de arranque antes de flashear"
+verify_digest = "Verificar SHA-256 antes de instalar"
+clean_after_flash = "Limpiar cachés después de flashear"
+avb_after_flash = "Desactivar la verificación AVB después de flashear"
+digest_bad = "El paquete no superó la comprobación SHA-256; se detuvo el flasheo"
+backup_failed = "Falló la copia previa al flasheo; revisa el espacio libre"
 [install.title]
 from_computer = "Instalar desde una computadora"
 from_storage = "Instalar desde almacenamiento interno"

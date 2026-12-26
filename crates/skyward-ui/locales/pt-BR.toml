@@ -760,6 +760,12 @@ flash_skyward_again_note = "Quando ativado, o Skyward volta para as partições 
 
 auto_reboot = "Reiniciar após instalar"
 auto_reboot_note = "Reinicia sozinho para o sistema quando o pacote ou toda a fila de flash termina com sucesso. Se um script pedir para apagar dados, o reinício espera a exclusão terminar."
+backup_before_flash = "Fazer backup das imagens de boot antes de gravar"
+verify_digest = "Verificar SHA-256 antes de instalar"
+clean_after_flash = "Limpar caches após gravar"
+avb_after_flash = "Desativar a verificação AVB após gravar"
+digest_bad = "O pacote falhou na verificação SHA-256; a gravação foi interrompida"
+backup_failed = "Falha no backup pré-gravação; verifique o espaço livre"
 [install.title]
 from_computer = "Instalar pelo computador"
 from_storage = "Instalar do armazenamento interno"

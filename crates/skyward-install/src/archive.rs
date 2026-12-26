@@ -6,7 +6,8 @@ use anyhow::{bail, Context, Result};
 use std::fmt;
 use std::fs::{self, File};
 use std::io::{Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use sha2::{Digest, Sha256};
 
 /// How far unpacking has come: bytes and files written, and entries seen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,6 +29,43 @@ impl fmt::Display for ExtractCancelled {
 }
 
 impl std::error::Error for ExtractCancelled {}
+
+/// Check `archive` against a `.sha256` or `.sha256sum` file beside it,
+/// the way recovery tools keep a digest next to a flashable package.
+/// Returns `Ok(None)` when no sidecar exists, `Ok(Some(true))` when the
+/// digest matches and `Ok(Some(false))` on a mismatch.
+pub fn verify_sha256_sidecar(archive: &Path) -> Result<Option<bool>> {
+    let mut sidecar: Option<PathBuf> = None;
+    for suffix in [".sha256", ".sha256sum"] {
+        let mut name = archive.as_os_str().to_os_string();
+        name.push(suffix);
+        let candidate = PathBuf::from(name);
+        if candidate.is_file() {
+            sidecar = Some(candidate);
+            break;
+        }
+    }
+    let Some(sidecar) = sidecar else { return Ok(None) };
+    let text = fs::read_to_string(&sidecar)
+        .with_context(|| format!("read {}", sidecar.display()))?;
+    let expected = text.split_whitespace().next().unwrap_or("").to_ascii_lowercase();
+    if expected.len() != 64 || !expected.bytes().all(|c| c.is_ascii_hexdigit()) {
+        bail!("{} has no SHA-256 digest", sidecar.display());
+    }
+    let mut file = File::open(archive).with_context(|| format!("open {}", archive.display()))?;
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; 256 * 1024];
+    loop {
+        let n = file.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        hasher.update(&buf[..n]);
+    }
+    let digest = hasher.finalize();
+    let actual: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+    Ok(Some(actual == expected))
+}
 
 /// Unpack `archive` into `into`, which must not exist yet. `cancelled`
 /// is asked between chunks; `progress` hears how far it has come.
@@ -146,5 +184,24 @@ mod tests {
         fs::remove_dir_all(&into).unwrap();
         let why = extract_zip(&zip, &into, &|| true, &mut |_| {}).unwrap_err();
         assert!(why.is::<ExtractCancelled>(), "{why:#}");
+    }
+
+    #[test]
+    fn a_sha256_sidecar_is_checked_and_a_missing_one_is_skipped() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("pack.zip");
+        fs::write(&file, b"skyward").unwrap();
+        assert_eq!(verify_sha256_sidecar(&file).unwrap(), None);
+        fs::write(dir.path().join("pack.zip.sha256"), "bad").unwrap();
+        assert!(verify_sha256_sidecar(&file).is_err());
+        let mut hasher = Sha256::new();
+        hasher.update(b"skyward");
+        let digest: String = hasher.finalize().iter().map(|b| format!("{b:02x}")).collect();
+        fs::write(dir.path().join("pack.zip.sha256"), format!("{digest}  pack.zip\n")).unwrap();
+        assert_eq!(verify_sha256_sidecar(&file).unwrap(), Some(true));
+        let mut wrong = digest.clone();
+        wrong.replace_range(0..1, if digest.starts_with('0') { "1" } else { "0" });
+        fs::write(dir.path().join("pack.zip.sha256"), wrong).unwrap();
+        assert_eq!(verify_sha256_sidecar(&file).unwrap(), Some(false));
     }
 }

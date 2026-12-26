@@ -358,11 +358,10 @@ impl App {
         vec![Effect::InstallFile(item.place, item.path)]
     }
 
-    /// Whether the setting asks for a restart once the finished install
-    /// and everything queued after it went in successfully.
-    pub fn auto_reboot_ready(&self) -> bool {
-        self.state.auto_reboot
-            && self.state.queue.is_empty()
+    /// Whether the last package succeeded and the queue is empty, so
+    /// post-flash work may run.
+    pub fn install_succeeded(&self) -> bool {
+        self.state.queue.is_empty()
             && matches!(
                 self.state.install,
                 Install::Finished {
@@ -370,6 +369,33 @@ impl App {
                     ..
                 }
             )
+    }
+
+    /// Tell the user the package digest check stopped the install.
+    pub fn report_digest_failed(&mut self, now: u64) {
+        let text = self.state.lang.pick(texts::install::DIGEST_BAD);
+        self.report(text, now);
+    }
+
+    /// Tell the user the pre-flash backup could not be written.
+    pub fn report_backup_failed(&mut self, now: u64) {
+        let text = self.state.lang.pick(texts::install::BACKUP_FAILED);
+        self.report(text, now);
+    }
+
+    /// Whether the setting asks for a restart once the finished install
+    /// and everything queued after it went in successfully.
+    pub fn auto_reboot_ready(&self) -> bool {
+        self.state.auto_reboot && self.install_succeeded()
+    }
+
+    /// Whether any post-flash action (cache cleanup, AVB off or restart)
+    /// wants to run after a successful install.
+    pub fn after_flash_wanted(&self) -> bool {
+        self.install_succeeded()
+            && (self.state.auto_reboot
+                || self.state.clean_after_flash
+                || self.state.avb_after_flash)
     }
 
     /// The package queued after the one that just finished, started in
@@ -964,6 +990,29 @@ mod fusion_queue_tests {
         app.state.auto_reboot = true;
         app.install(Event::Finished(Outcome::Failed(skyward_install::Failure::Engine(9))), 200);
         assert!(!app.auto_reboot_ready(), "a failed package is not followed by a restart");
+    }
+
+    #[test]
+    fn post_flash_actions_wait_for_success_and_an_empty_queue() {
+        let (f, i) = (fonts(), info());
+        let mut app = opened(Screen::Install, &f, &i);
+        app.state.data = Data::Open;
+        assert!(!app.after_flash_wanted(), "nothing has been installed");
+        app.state.clean_after_flash = true;
+        app.state.avb_after_flash = true;
+        app.queue_add(Place::Storage, "/sdcard/a.zip".into(), 10, 0);
+        app.queue_start(0);
+        app.install(Event::Finished(Outcome::Ran { wipe_cache: false }), 100);
+        assert!(app.after_flash_wanted(), "cleanup and AVB-off run after success");
+        app.queue_add(Place::Storage, "/sdcard/b.zip".into(), 20, 0);
+        assert!(!app.after_flash_wanted(), "the next package runs first");
+        app.state.queue.clear();
+        app.state.clean_after_flash = false;
+        app.state.avb_after_flash = false;
+        assert!(!app.after_flash_wanted(), "all post-flash settings are off");
+        app.state.avb_after_flash = true;
+        app.install(Event::Finished(Outcome::Failed(skyward_install::Failure::Engine(9))), 200);
+        assert!(!app.after_flash_wanted(), "a failed package runs no post-flash action");
     }
 
     #[test]

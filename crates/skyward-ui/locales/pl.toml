@@ -766,6 +766,12 @@ flash_skyward_again_note = "Gdy włączone, Skyward wraca na partycje recovery n
 
 auto_reboot = "Uruchom ponownie po instalacji"
 auto_reboot_note = "Powtórnie uruchamia się do systemu po udanej instalacji pakietu lub całej kolejki flashowania. Jeśli skrypt wymaga wyczyszczenia danych, ponowne uruchomienie poczeka na zakończenie czyszczenia."
+backup_before_flash = "Utwórz kopię obrazów rozruchowych przed wgraniem"
+verify_digest = "Sprawdzaj SHA-256 przed instalacją"
+clean_after_flash = "Wyczyść pamięci podręczne po wgraniu"
+avb_after_flash = "Wyłącz weryfikację AVB po wgraniu"
+digest_bad = "Pakiet nie przeszedł kontroli SHA-256; wgrywanie zatrzymane"
+backup_failed = "Kopia przed wgraniem nie powiodła się; sprawdź wolne miejsce"
 [install.title]
 from_computer = "Instalacja z komputera"
 from_storage = "Instalacja z pamięci"

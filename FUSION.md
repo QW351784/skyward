@@ -5,7 +5,7 @@
 
 - 上游基线：`kirklin/skyward` v0.6.1（`99785c2`，2026-12-12）
 - 本仓库：`QW351784/skyward`，分支 `fusion`
-- 主机测试：`skyward-ui` **535 通过 / 0 失败**，`skyward-lp` 16 通过，`skyward-install` 138 通过；工作区与 Android 目标严格 clippy 零警告。
+- 主机测试：`skyward-ui` **536 通过 / 0 失败**，`skyward-lp` 16 通过，`skyward-install` 139 通过；工作区与 Android 目标严格 clippy 零警告。
 - 构建：GitHub Actions `Build` 工作流自动构建全机型；交付包为 `socrates`（Redmi K60 Pro，OS3.0.304.0.WMKCNXM）。
 
 ## 1. 对照矩阵
@@ -37,6 +37,15 @@
 | 11 | **文件管理器解压 ZIP** | OrangeFox 文件管理器解压压缩包 | `skyward-install/src/archive.rs::extract_zip`；`FileTask::Extract`；`Action::ExtractEntry`；`Effect::ExtractZip`；`filework::Task::Extract`；`skyward/src/ui.rs` | `.zip` 文件信息页新增「解压到这里」。解压到同目录下去掉 `.zip` 扩展名的新文件夹；目标已存在则报错不改动旧文件；拒绝越出目标目录的路径、跳过符号链接；异步 worker 带字节/条目进度并可停止；完成后自动刷新目录。 |
 | 12 | **安装/刷机队列完成后自动重启** | TWRP / LR.Team「安装完成后自动重启」 | `Install.auto_reboot`、`Switch::AutoReboot`、安装页开关；`app/install.rs::auto_reboot_ready`；`skyward/src/ui.rs::installer_told / eraser_told` | 设置 JSON 持久化。单个包或整个刷机队列全部成功后，等脚本要求的擦除/清缓存完成，再自动重启到系统；失败、拒绝、取消、包未装完或仍有队列项时都不重启。 |
 
+### 1.4 第四轮（刷机向：刷前校验 / 备份与刷后动作）
+
+| # | 功能 | 来源 | 实现位置 | 说明 |
+|---|------|------|----------|------|
+| 13 | **刷前自动备份启动分区** | TWRP / OrangeFox 刷机前备份习惯 | `Install.backup_before_flash`、`Switch::BackupBeforeFlash`、安装页开关；`ui.rs::preflash_backup`、`before_package` | 每次打开安装包前，把当前槽位的 `boot`、`init_boot`、`vendor_boot`、`recovery` 原样复制到 `/data/media/0/Skyward/preflash/<毫秒时间戳>/`，先写 `.part`、`sync_all` 后重命名；数据分区未打开或机型没有这些分区时跳过；备份失败会提示但不阻止继续刷机。 |
+| 14 | **安装前 SHA-256 校验** | TWRP / LR.Team「Zip 校验 / MD5 强制校验」 | `skyward-install/src/archive.rs::verify_sha256_sidecar`；`Install.verify_digest`、`Switch::VerifyDigest`、安装页开关；`ui.rs::before_package`、`package_digest_ok` | 若安装包旁边有同名 `.sha256` 或 `.sha256sum` 文件，先解析首个 64 位十六进制摘要并流式计算文件 SHA-256；不一致或校验文件格式错误立即停止刷机并提示，队列停在该包；没有校验文件时直接放行。 |
+| 15 | **刷机后自动清理缓存** | OrangeFox / 第三方 TWRP 刷后清缓存 | `Install.clean_after_flash`、`Switch::CleanAfterFlash`、安装页开关；`ui.rs::clean_junk_caches`、`after_flash` | 安装或队列全部成功后，清空与「一键清理缓存与垃圾」相同的 8 个缓存/日志/临时目录，保留目录本身和应用数据；脚本要求的擦除先执行；单步失败只提示并记录，不阻断后续动作。 |
+| 16 | **刷机后自动禁用 AVB 校验** | 第三方 TWRP「刷完自动去校验 / Disable AVB」 | `Install.avb_after_flash`、`Switch::AvbAfterFlash`、安装页开关；`ui.rs::after_flash` | 安装或队列全部成功后调用 `apply_avb(Some(false), Some(false))`，把当前槽位顶层 vbmeta 的 dm-verity 与 AVB verification 都关掉并回读；bootloader 锁定或写入失败会提示并记录，不影响自动重启设置。 |
+
 ### 1.4 Skyward 原有已覆盖（不重复移植）
 
 刷 zip / img / OTA / 在线更新；ADB Sideload；MTP；fastbootd；OTG；数据解密；boot/system/data/media/modem 备份还原与压缩校验；文件管理器（复制、移动、重命名、删除、权限、文本编辑）；终端、日志、截图；文件系统重做/转换（ext4/f2fs）；SELinux relabel；挂载管理；OTA 保活；在线更新自身；双系统；slot 切换；EDL；验证启动状态；电池健康/充电循环；15 种语言；搜索、分栏；24 小时制时间格式；zip 签名校验开关（`check_signature`）；备份 SHA-256 与写后校验（`verify`）。
@@ -59,7 +68,7 @@
 | `rm -rf` 代替格式化、反转底排按钮、跳过备份空间检测 | LR.Team / TWRP 设置 | 属于行为偏好设置；其中 `rm -rf` 会绕过文件系统重建语义，不默认移植。24 小时制已固定为 24 小时格式。 |
 | Android 17 QPR2 Synthetic Password v4 解密 | OrangeFox R12.0_10 | 属 `skyward-crypto` 密钥派生兼容，需对照 OrangeFox C++ 并用真机加密 data 验收。 |
 
-> 结论：通用、可回退的功能已分三轮合入 12 项；仍需改机型私有分区/内核 gadget 或需要真机加密分区验收的项目逐条列在上表，没有用假按钮冒充完成。
+> 结论：通用、可回退的功能已分四轮合入 16 项；仍需改机型私有分区/内核 gadget 或需要真机加密分区验收的项目逐条列在上表，没有用假按钮冒充完成。
 
 ## 2. 第二轮改动地图
 
@@ -91,15 +100,31 @@ crates/skyward/src/filework.rs              Task::Extract（取消标记映射�
 crates/skyward/src/ui.rs                    run_tool 增 ClearRoot/CleanJunk + empty_dir；Effect::ExtractZip；擦除完成后自动重启
 ```
 
+## 3.1 第四轮改动地图
+
+```
+crates/skyward-install/src/archive.rs        + verify_sha256_sidecar 流式校验 + 测试
+crates/skyward-install/src/lib.rs           导出 verify_sha256_sidecar
+crates/skyward-ui/src/app/state.rs          State 新增 backup_before_flash / verify_digest / clean_after_flash / avb_after_flash
+crates/skyward-ui/src/settings.rs           Install 新增 4 个布尔字段（旧 JSON 默认 false）
+crates/skyward-ui/src/app/prefs.rs          Switch 新增 BackupBeforeFlash / VerifyDigest / CleanAfterFlash / AvbAfterFlash
+crates/skyward-ui/src/app/install.rs        install_succeeded / after_flash_wanted / report_digest_failed / report_backup_failed + 测试
+crates/skyward-ui/src/app/act.rs            4 个开关路由
+crates/skyward-ui/src/pages.rs              安装页 5 个开关列表（自动重启 + 新增 4 项）
+crates/skyward-ui/locales/*.toml (15 个)    + [install] 6 个键
+crates/skyward/src/ui.rs                    preflash_backup / package_digest_ok / clean_junk_caches；before_package 接管刷前校验与备份；after_flash 串行执行清缓存、关 AVB、自动重启
+```
+
 ## 4. 验证
 
 | 检查 | 命令 | 结果 |
 |------|------|------|
-| UI 测试 | `cargo test --locked -p skyward-ui` | **535 通过 / 0 失败** |
-| 动态分区与安装库测试 | `cargo test --locked -p skyward-lp -p skyward-install` | 16 + 138 通过（含解压 2 项） |
+| UI 测试 | `cargo test --locked -p skyward-ui` | **536 通过 / 0 失败** |
+| 动态分区与安装库测试 | `cargo test --locked -p skyward-lp -p skyward-install` | 16 + 139 通过（含解压 2 项、SHA-256 边车 1 项） |
 | 工作区静态检查 | `cargo clippy --locked --workspace --all-targets -- -D warnings` | 零警告 |
 | Android 交叉检查 | `cargo clippy --locked -p skyward --bin skyward --target aarch64-linux-android -- -D warnings`（NDK r29） | 零警告 |
 | 完整镜像 | GitHub Actions `Build` 工作流（自动全机型） | 由本次 push 触发的 run 构建，交付 socrates 刷机包 |
+| 前三轮镜像 | run 51941199016（`85f156f`） | 全部成功，22 个机型构建通过 |
 | 前两轮镜像 | run 51916731303（`cca1150`）、run 51923949149（`3b5c56a`） | 全部成功，22 个机型构建通过 |
 
 ## 5. 已知限制（上机前请先读）
@@ -111,7 +136,8 @@ crates/skyward/src/ui.rs                    run_tool 增 ClearRoot/CleanJunk + e
 5. **清除 Root 数据不是完整 unroot**：只删除 `/data/adb`，不改 boot/init_boot；要彻底回官方系统需再刷回原厂 boot 或镜像。操作前可用 Root 页面确认当前方案。
 6. **清理缓存会延长下次首次开机**：只删缓存/日志/临时目录内容，不动应用数据；清理过程中不要断电。
 7. **解压限制**：目标文件夹已存在时不会合并或覆盖；不创建符号链接；加密 zip、分卷 zip 不支持；超大压缩包需要目标存储有足够空间，可中途停止但已解出的文件会保留。
-8. **自动重启条件**：仅在包或刷机队列全部成功、且脚本要求的擦除完成后触发；失败/取消/被拒绝会停下并保留队列，不会自动重启。
+8. **自动重启条件**：仅在包或刷机队列全部成功、且脚本要求的擦除完成后触发；失败/取消/被拒绝会停下并保留队列，不会自动重启。勾选刷后清缓存或关 AVB 时，这些动作也在同一时机按「清缓存 → 关 AVB → 重启」顺序执行。
+8.1 **刷前备份与 SHA-256**：备份只在数据分区已打开时写入，自动保留多份按时间戳分目录；备份失败提示后仍继续。SHA-256 只在包旁边存在 `.sha256` / `.sha256sum` 时校验，没有边车文件视为跳过，不算错误。
 9. **分区镜像备份范围**：排除 `super` 与 `userdata`；镜像存到内部存储 `Skyward/partitions/`，所需空间等于分区原始大小。
 10. **恢复模式 PIN 不是保险库**：存放于 `/metadata/skyward.json`，擦 metadata 会消失；4–8 位 PIN 不能抵御拿到镜像后的离线枚举。
 11. 上游 Skyward v0.6.1 没有 K70（vermeer）官方机型包；本 fork 功能随 Skyward 支持的机型生效。

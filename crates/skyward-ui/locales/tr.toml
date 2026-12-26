@@ -754,6 +754,12 @@ flash_skyward_again_note = "Açıkken, sistem güncellemesinin veya flashlanabil
 
 auto_reboot = "Kurulumdan sonra yeniden başlat"
 auto_reboot_note = "Paket veya tüm flash kuyruğu başarıyla bitince kendiliğinden sisteme yeniden başlar. Betik veri silmeyi isterse yeniden başlatma silmenin bitmesini bekler."
+backup_before_flash = "Yazmadan önce önyükleme görüntülerini yedekle"
+verify_digest = "Kurulumdan önce SHA-256 doğrula"
+clean_after_flash = "Yazdıktan sonra önbellekleri temizle"
+avb_after_flash = "Yazdıktan sonra AVB doğrulamasını kapat"
+digest_bad = "Paketin SHA-256 denetimi başarısız; yazma durduruldu"
+backup_failed = "Yazma öncesi yedek başarısız; boş depolamayı denetleyin"
 [install.title]
 from_computer = "Bilgisayardan yükle"
 from_storage = "Dahili depolamadan yükle"

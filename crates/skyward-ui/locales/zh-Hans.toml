@@ -748,6 +748,12 @@ flash_skyward_again_note = "开启后，安装系统更新或刷机包时被覆�
 
 auto_reboot = "安装完成后自动重启"
 auto_reboot_note = "刷机队列全部成功后自动重启到系统；如果脚本要求擦除数据，会等擦除完成后再重启。"
+backup_before_flash = "刷机前自动备份启动分区"
+verify_digest = "安装前校验 SHA-256"
+clean_after_flash = "刷机后清理缓存"
+avb_after_flash = "刷机后禁用 AVB 校验"
+digest_bad = "安装包 SHA-256 校验失败，已停止刷机"
+backup_failed = "刷机前备份失败，请检查存储空间"
 [install.title]
 from_computer = "通过电脑安装"
 from_storage = "从内部存储安装"

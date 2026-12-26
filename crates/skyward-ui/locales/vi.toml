@@ -754,6 +754,12 @@ flash_skyward_again_note = "Khi bật, Skyward được ghi lại vào các phâ
 
 auto_reboot = "Khởi động lại sau khi cài"
 auto_reboot_note = "Tự khởi động lại vào hệ thống sau khi gói hoặc toàn bộ hàng đợi flash thành công. Nếu script yêu cầu xóa dữ liệu, việc khởi động lại sẽ chờ xóa xong."
+backup_before_flash = "Sao lưu ảnh khởi động trước khi flash"
+verify_digest = "Kiểm tra SHA-256 trước khi cài đặt"
+clean_after_flash = "Xóa bộ nhớ đệm sau khi flash"
+avb_after_flash = "Tắt xác minh AVB sau khi flash"
+digest_bad = "Gói không vượt qua kiểm tra SHA-256; đã dừng flash"
+backup_failed = "Sao lưu trước khi flash thất bại; hãy kiểm tra dung lượng trống"
 [install.title]
 from_computer = "Cài từ máy tính"
 from_storage = "Cài từ bộ nhớ trong"

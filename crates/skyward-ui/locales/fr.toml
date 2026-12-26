@@ -760,6 +760,12 @@ flash_skyward_again_note = "Si cette option est activée, Skyward est reflashé 
 
 auto_reboot = "Redémarrer après l’installation"
 auto_reboot_note = "Redémarre seul vers le système une fois le paquet ou toute la file de flash réussie. Si un script demande d’effacer des données, le redémarrage attend la fin de l’effacement."
+backup_before_flash = "Sauvegarder les images de démarrage avant de flasher"
+verify_digest = "Vérifier SHA-256 avant l'installation"
+clean_after_flash = "Vider les caches après le flash"
+avb_after_flash = "Désactiver la vérification AVB après le flash"
+digest_bad = "Le paquet a échoué à la vérification SHA-256 ; flash arrêté"
+backup_failed = "La sauvegarde avant flash a échoué ; vérifiez l'espace libre"
 [install.title]
 from_computer = "Installer depuis un ordinateur"
 from_storage = "Installer depuis le stockage interne"

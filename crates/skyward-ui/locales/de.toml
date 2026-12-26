@@ -754,6 +754,12 @@ flash_skyward_again_note = "Wenn aktiviert, kommt Skyward zurück in die recover
 
 auto_reboot = "Nach Installation neu starten"
 auto_reboot_note = "Startet nach erfolgreichem Paket oder Abschluss der Flash-Warteschlange selbst ins System neu. Fordert ein Skript das Löschen von Daten an, wartet der Neustart darauf."
+backup_before_flash = "Startimages vor dem Flashen sichern"
+verify_digest = "SHA-256 vor der Installation prüfen"
+clean_after_flash = "Nach dem Flashen Caches leeren"
+avb_after_flash = "AVB-Prüfung nach dem Flashen deaktivieren"
+digest_bad = "Das Paket hat die SHA-256-Prüfung nicht bestanden; Flashen gestoppt"
+backup_failed = "Die Sicherung vor dem Flashen ist fehlgeschlagen; Speicherplatz prüfen"
 [install.title]
 from_computer = "Vom Computer installieren"
 from_storage = "Aus internem Speicher installieren"
