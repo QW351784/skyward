@@ -670,6 +670,10 @@ remove = "Slide to remove"
 
 # What pages are called, both on the rows that open them and in their own
 # titles.
+resize_super = "Slide to expand"
+clear_lockscreen = "Slide to clear the lock screen"
+clear_battery = "Slide to clear battery stats"
+backup_image = "Slide to back up the image"
 [page]
 home = "Home"
 wlan = "Wi-Fi"
@@ -698,6 +702,10 @@ wipe = "Wipe data"
 relabel = "Fix SELinux contexts"
 filesystems = "Filesystems"
 
+avb = "AVB & verification"
+super_partitions = "Super partitions"
+tools = "Maintenance tools"
+part_images = "Partition image backup"
 [home]
 # Under the word that the second system did not start.
 tap_to_see_why = "Tap to see why"
@@ -1862,3 +1870,54 @@ apatch = "APatch"
 installed = "Installed"
 absent = "Not found"
 note = "Switching a module writes or removes its disable file; it loads accordingly on the next start and its files are kept."
+
+[avb]
+reading = "Reading AVB flags…"
+status = "Status"
+bootloader = "Bootloader"
+locked = "Locked"
+unlocked = "Unlocked"
+unknown = "Unknown"
+verity = "dm-verity check"
+verification = "AVB verification"
+disable_all = "Disable all checks"
+disable_all_sub = "Turns off AVB verification and dm-verity for the current slot"
+enable_all = "Enable all checks"
+enable_all_sub = "Turns AVB verification and dm-verity back on"
+refresh = "Read again"
+locked_note = "The bootloader is locked. Unlock it before changing AVB flags."
+note = "The flags are written into the current slot's top-level vbmeta image and take effect after a reboot. With the checks off, a system that does not match may fail to boot."
+applied = "AVB flags written. Reboot to apply."
+already = "Nothing to change."
+
+[superpart]
+reading = "Reading super metadata…"
+empty = "super holds no logical partitions"
+note = "Tap a logical partition to see how far it can grow. Expanding changes only the partition table, not the data."
+current = "Current size"
+maximum = "Largest size"
+can_add = "Can add"
+what = "Grows this logical partition in super to the largest size super and its group leave for it. Only the current slot's partition table changes, and it takes effect after a reboot; the data is not formatted or moved."
+after = "After expanding, flash a larger system image, or grow the filesystem inside the partition where it supports growing."
+no_room = "No room is left to expand this partition."
+done = "Partition expanded. Reboot to apply."
+
+[tools]
+lockscreen = "Clear lock screen"
+lockscreen_sub = "Remove the PIN, pattern or password remembered on this phone"
+lockscreen_what = "Deletes the lock screen's credential keys and settings database from /data/system. On the next start the phone should have no screen lock; a fingerprint enrolled before may still need to be removed in Settings."
+battery = "Clear battery stats"
+battery_sub = "Delete the battery statistics file"
+battery_what = "Deletes /data/system/batterystats.bin so Android builds the battery statistics again from the next start."
+locked = "Open the data partition first."
+note = "These tools only work on an already decrypted data partition; clearing the lock screen does not remove disk encryption. Back up important data first."
+done = "Cleared."
+nothing = "Nothing to clear."
+
+[partimg]
+reading = "Reading the partition list…"
+empty = "No partitions to back up"
+locked = "Open the data partition first."
+note = "Raw copies of the phone's physical partitions are saved to Skyward/partitions/<name>.img on internal storage; super and userdata are not listed. To restore, choose the image in Install."
+what = "Copies this partition byte for byte into a raw image, syncs it, and then puts it in place. The partition itself is not changed."
+done = "Partition image saved to Skyward/partitions."

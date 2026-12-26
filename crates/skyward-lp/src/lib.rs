@@ -491,6 +491,21 @@ pub fn write(super_dev: &Path, md: &Metadata, slots: &[u32]) -> Result<()> {
     Ok(())
 }
 
+/// Grow partition `name` in the metadata for `slot` to the most it can
+/// hold, and write that metadata back into `super_dev` for `slot` alone.
+/// Gives the metadata written and the size `name` now holds; changes
+/// nothing where the partition has no room to grow. The data of every
+/// partition is left as it is: only the partition table changes.
+pub fn grow_to_room(super_dev: &Path, slot: u32, name: &str) -> Result<(Metadata, u64)> {
+    let mut md = read(super_dev, slot)?;
+    let held = md.partition(name).with_context(|| format!("super holds no {name}"))?.bytes();
+    let room = md.room(name)?;
+    ensure!(room > held, "{name} has no room to grow from {held} bytes");
+    md.resize(name, room)?;
+    write(super_dev, &md, &[slot])?;
+    Ok((md, room))
+}
+
 /// The bytes of a metadata copy in `buf` that reads, its header and tables.
 fn copy(geometry: &Geometry, buf: &[u8]) -> Option<Vec<u8>> {
     parse_metadata(geometry, buf, None).ok()?;

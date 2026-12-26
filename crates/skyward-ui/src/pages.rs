@@ -1,5 +1,5 @@
 use crate::app::{
-    Action, BackupAt, BackupEnd, BackupField, BackupJob, Check, ClashChoice, Confirm, Damage, Data, Dock, DownloadEnd, EraseStop, Field, FileKind,
+    Action, AvbCheck, BackupAt, Tool, BackupEnd, BackupField, BackupJob, Check, ClashChoice, Confirm, Damage, Data, Dock, DownloadEnd, EraseStop, Field, FileKind,
     FileOp, FileTask, Fold, Folder, Frame, FsAction, FsChoice, FsRow, GateError, GateMode, Have, HeroArt, Hit, Install, JobEnd, Keep, Keys, LeftOut, LeftOutWhy, Log,
     Menu, Missing, Part, Pick, Place, Region, Rows,
     RootError, Screen, SkywardCheck, SkywardEnd, SkywardJob, SkywardStage, Slider, Source, State, Switch, SystemsWork, Target, UsbDrive, UsbLink, Wipe,
@@ -72,6 +72,13 @@ pub fn render(screen: Screen, cx: &Ctx) -> Frame {
         Screen::GatePin => gate_pin(cx),
         Screen::Lock => lock(cx),
         Screen::Root => root(cx),
+        Screen::Avb => avb(cx),
+        Screen::SuperPartitions => super_partitions(cx),
+        Screen::SuperPartition => super_partition(cx),
+        Screen::Tools => tools(cx),
+        Screen::ToolDetail => tool_detail(cx),
+        Screen::PartImages => part_images(cx),
+        Screen::PartImage => part_image(cx),
         Screen::Reboot => reboot(cx),
         Screen::Wipe => wipe(cx),
         Screen::FactoryReset => reset(cx),
@@ -160,6 +167,15 @@ pub fn confirm_label(which: Confirm, s: &State) -> (&'static str, bool) {
         Confirm::SwitchSystem => (confirm::SWITCH_AND_REBOOT, false),
         Confirm::RemoveSystem => (confirm::REMOVE, true),
         Confirm::InstallSystem => (confirm::INSTALL, false),
+        Confirm::SuperResize => (confirm::RESIZE_SUPER, true),
+        Confirm::Tool => (
+            match s.tool_chosen {
+                Tool::Lockscreen => confirm::CLEAR_LOCKSCREEN,
+                Tool::BatteryStats => confirm::CLEAR_BATTERY,
+            },
+            true,
+        ),
+        Confirm::BackupPart => (confirm::BACKUP_IMAGE, true),
     };
     (s.lang.pick(label), danger)
 }
@@ -2457,6 +2473,10 @@ pub fn advanced(cx: &Ctx) -> Frame {
         Row::new(l.pick(texts::page::TERMINAL)).icon(SLATE, Icon::Terminal),
         Row::new(l.pick(texts::page::RELABEL)).icon(PURPLE, Icon::Shield),
         Row::new(l.pick(texts::page::FILESYSTEMS)).icon(RED, Icon::Mount),
+        Row::new(l.pick(texts::page::AVB)).icon(ORANGE, Icon::Shield),
+        Row::new(l.pick(texts::page::SUPER_PARTITIONS)).icon(PURPLE, Icon::Layers),
+        Row::new(l.pick(texts::page::PART_IMAGES)).icon(BLUE, Icon::Backup),
+        Row::new(l.pick(texts::page::TOOLS)).icon(GREEN, Icon::Gear),
         Row::new(l.pick(texts::page::LOGS)).icon(ORANGE, Icon::Log),
         Row::new(l.pick(texts::root::TITLE)).icon(GREEN, Icon::Shield),
         Row::new(l.pick(texts::page::UPDATE)).icon(GREEN, Icon::Layers).trail(Trail::Value(update_value(cx))),
@@ -2466,6 +2486,10 @@ pub fn advanced(cx: &Ctx) -> Frame {
         Action::Open(Screen::Terminal),
         Action::Open(Screen::Relabel),
         Action::Open(Screen::Filesystems),
+        Action::Open(Screen::Avb),
+        Action::Open(Screen::SuperPartitions),
+        Action::Open(Screen::PartImages),
+        Action::Open(Screen::Tools),
         Action::Open(Screen::Logs),
         Action::Open(Screen::Root),
         Action::Open(Screen::Update),
@@ -2539,6 +2563,220 @@ pub fn root(cx: &Ctx) -> Frame {
     out.extend(hits(&scan.rows, &[Action::RootScan]));
     y = scan.bottom;
     Frame::new(t, fit(c, t, y), out, l.pick(texts::root::TITLE), top)
+}
+
+/// Maintenance tools kept from modified recoveries: clearing a lock screen
+/// and the battery's statistics.
+pub fn tools(cx: &Ctx) -> Frame {
+    let (t, f, s, l) = (cx.t, cx.f, cx.state, cx.state.lang);
+    let mut c = long_page(cx);
+    let mut out = Vec::new();
+    let top = t.m.content_top;
+    let rows = [
+        Row::new(l.pick(texts::tools::LOCKSCREEN)).subtitle(l.pick(texts::tools::LOCKSCREEN_SUB)),
+        Row::new(l.pick(texts::tools::BATTERY)).subtitle(l.pick(texts::tools::BATTERY_SUB)),
+    ];
+    let list = widgets::list(&mut c, t, f, top, &rows);
+    out.extend(hits(&list.rows, &[Action::OpenTool(Tool::Lockscreen), Action::OpenTool(Tool::BatteryStats)]));
+    let mut y = widgets::footnote(&mut c, t, f, list.bottom, l.pick(texts::tools::NOTE));
+    if !s.data.storage_open() {
+        y = widgets::footnote(&mut c, t, f, y, l.pick(texts::tools::LOCKED));
+    }
+    Frame::new(t, fit(c, t, y), out, l.pick(texts::page::TOOLS), top)
+}
+
+/// One maintenance tool: what it does, its warning, and a swipe to run it
+/// once the data partition is open.
+pub fn tool_detail(cx: &Ctx) -> Frame {
+    let (t, f, s, l) = (cx.t, cx.f, cx.state, cx.state.lang);
+    let mut c = long_page(cx);
+    let mut out = Vec::new();
+    let top = t.m.content_top;
+    let (title, what) = match s.tool_chosen {
+        Tool::Lockscreen => (l.pick(texts::tools::LOCKSCREEN), l.pick(texts::tools::LOCKSCREEN_WHAT)),
+        Tool::BatteryStats => (l.pick(texts::tools::BATTERY), l.pick(texts::tools::BATTERY_WHAT)),
+    };
+    let y = widgets::paragraph(&mut c, t, f, top, what);
+    let y = widgets::footnote(&mut c, t, f, y, l.pick(texts::tools::NOTE));
+    if s.data.storage_open() {
+        let (label, danger) = confirm_label(Confirm::Tool, s);
+        let track = widgets::confirm(&mut c, t, f, y + t.m.dp(24.0), label, danger, s.confirm);
+        out.push(Hit { rect: track, action: Action::Confirm(Confirm::Tool) });
+        Frame::new(t, fit(c, t, track.y + track.h), out, title, top)
+    } else {
+        let y = widgets::footnote(&mut c, t, f, y, l.pick(texts::tools::LOCKED));
+        Frame::new(t, fit(c, t, y), out, title, top)
+    }
+}
+
+/// The physical partitions under by-name that can be backed up as raw
+/// images, each with its size.
+pub fn part_images(cx: &Ctx) -> Frame {
+    let (t, f, s, l) = (cx.t, cx.f, cx.state, cx.state.lang);
+    let mut c = long_page(cx);
+    let mut out = Vec::new();
+    let top = t.m.content_top;
+    let mut y = top;
+    match &s.part_images {
+        None => y = widgets::footnote(&mut c, t, f, y, l.pick(texts::partimg::READING)),
+        Some(Err(why)) => y = widgets::footnote(&mut c, t, f, y, why),
+        Some(Ok(parts)) if parts.is_empty() => {
+            y = widgets::list(&mut c, t, f, y, &[Row::new(l.pick(texts::partimg::EMPTY)).trail(Trail::None)]).bottom;
+        }
+        Some(Ok(parts)) => {
+            let subs: Vec<String> = parts.iter().map(|p| fmt::bytes(p.bytes)).collect();
+            let rows: Vec<Row> = parts.iter().zip(&subs).map(|(p, sub)| Row::new(&p.name).subtitle(sub)).collect();
+            let list = widgets::list(&mut c, t, f, y, &rows);
+            out.extend(hits(&list.rows, &(0..parts.len()).map(Action::OpenPart).collect::<Vec<_>>()));
+            y = list.bottom;
+        }
+    }
+    y = widgets::footnote(&mut c, t, f, y, l.pick(texts::partimg::NOTE));
+    if !s.data.storage_open() {
+        y = widgets::footnote(&mut c, t, f, y, l.pick(texts::partimg::LOCKED));
+    }
+    let refresh = widgets::list(&mut c, t, f, y + t.m.card_gap, &[Row::new(l.pick(texts::avb::REFRESH)).trail(Trail::None)]);
+    out.extend(hits(&refresh.rows, &[Action::PartRefresh]));
+    y = refresh.bottom;
+    Frame::new(t, fit(c, t, y), out, l.pick(texts::page::PART_IMAGES), top)
+}
+
+/// One physical partition: its size, and a swipe to back it up as a raw
+/// image on internal storage.
+pub fn part_image(cx: &Ctx) -> Frame {
+    let (t, f, s, l) = (cx.t, cx.f, cx.state, cx.state.lang);
+    let mut c = long_page(cx);
+    let mut out = Vec::new();
+    let top = t.m.content_top;
+    let Some(Ok(parts)) = &s.part_images else { unreachable!("the page of a partition opens from the list read") };
+    let Some(p) = parts.get(s.part_chosen) else { unreachable!("the partition chosen is one the list read") };
+    let facts = [(l.pick(texts::files::NAME), p.name.clone()), (l.pick(texts::common::SIZE), fmt::bytes(p.bytes))];
+    let y = widgets::info_card(&mut c, t, f, top, &facts);
+    let y = widgets::paragraph(&mut c, t, f, y, l.pick(texts::partimg::WHAT));
+    if s.data.storage_open() {
+        let (label, danger) = confirm_label(Confirm::BackupPart, s);
+        let track = widgets::confirm(&mut c, t, f, y + t.m.dp(24.0), label, danger, s.confirm);
+        out.push(Hit { rect: track, action: Action::Confirm(Confirm::BackupPart) });
+        Frame::new(t, fit(c, t, track.y + track.h), out, p.name.clone(), top)
+    } else {
+        let y = widgets::footnote(&mut c, t, f, y, l.pick(texts::partimg::LOCKED));
+        Frame::new(t, fit(c, t, y), out, p.name.clone(), top)
+    }
+}
+
+/// The current slot's AVB checks: the bootloader's state, a switch for
+/// dm-verity and one for AVB verification, one-tap controls that turn both
+/// off or back on, and what the flags are in.
+pub fn avb(cx: &Ctx) -> Frame {
+    let (t, f, s, l) = (cx.t, cx.f, cx.state, cx.state.lang);
+    let mut c = long_page(cx);
+    let mut out = Vec::new();
+    let top = t.m.content_top;
+    let mut y = top;
+    match &s.avb {
+        None => y = widgets::footnote(&mut c, t, f, y, l.pick(texts::avb::READING)),
+        Some(Err(why)) => y = widgets::footnote(&mut c, t, f, y, why),
+        Some(Ok(status)) => {
+            y = widgets::section_first(&mut c, t, f, y, l.pick(texts::avb::STATUS));
+            let bootloader = match status.locked {
+                Some(true) => l.pick(texts::avb::LOCKED),
+                Some(false) => l.pick(texts::avb::UNLOCKED),
+                None => l.pick(texts::avb::UNKNOWN),
+            };
+            let rows = [
+                Row::new(l.pick(texts::avb::BOOTLOADER)).trail(Trail::Value(bootloader)),
+                Row::new(l.pick(texts::avb::VERITY)).trail(Trail::Switch(status.verity)),
+                Row::new(l.pick(texts::avb::VERIFICATION)).trail(Trail::Switch(status.verification)),
+            ];
+            let list = widgets::list(&mut c, t, f, y, &rows);
+            out.extend(hits(&list.rows[1..], &[Action::AvbToggle(AvbCheck::Verity), Action::AvbToggle(AvbCheck::Verification)]));
+            y = list.bottom;
+            if status.locked == Some(true) {
+                y = widgets::footnote(&mut c, t, f, y, l.pick(texts::avb::LOCKED_NOTE));
+            }
+            y = widgets::section(&mut c, t, f, y, l.pick(texts::common::ACTIONS));
+            let all = [
+                Row::new(l.pick(texts::avb::DISABLE_ALL)).subtitle(l.pick(texts::avb::DISABLE_ALL_SUB)),
+                Row::new(l.pick(texts::avb::ENABLE_ALL)).subtitle(l.pick(texts::avb::ENABLE_ALL_SUB)),
+            ];
+            let list = widgets::list(&mut c, t, f, y, &all);
+            out.extend(hits(&list.rows, &[Action::AvbDisableAll, Action::AvbEnableAll]));
+            y = list.bottom;
+            y = widgets::footnote(&mut c, t, f, y, l.pick(texts::avb::NOTE));
+        }
+    }
+    let refresh = widgets::list(&mut c, t, f, y + t.m.card_gap, &[Row::new(l.pick(texts::avb::REFRESH)).trail(Trail::None)]);
+    out.extend(hits(&refresh.rows, &[Action::AvbRefresh]));
+    y = refresh.bottom;
+    Frame::new(t, fit(c, t, y), out, l.pick(texts::page::AVB), top)
+}
+
+/// The logical partitions of super for the slot the phone runs from, each
+/// with its size, and the largest size it can grow to beside it where that
+/// is larger.
+pub fn super_partitions(cx: &Ctx) -> Frame {
+    let (t, f, s, l) = (cx.t, cx.f, cx.state, cx.state.lang);
+    let mut c = long_page(cx);
+    let mut out = Vec::new();
+    let top = t.m.content_top;
+    let mut y = top;
+    match &s.super_partitions {
+        None => y = widgets::footnote(&mut c, t, f, y, l.pick(texts::superpart::READING)),
+        Some(Err(why)) => y = widgets::footnote(&mut c, t, f, y, why),
+        Some(Ok(space)) if space.partitions.is_empty() => {
+            y = widgets::list(&mut c, t, f, y, &[Row::new(l.pick(texts::superpart::EMPTY)).trail(Trail::None)]).bottom;
+        }
+        Some(Ok(space)) => {
+            let subs: Vec<String> = space
+                .partitions
+                .iter()
+                .map(|p| match p.growable() {
+                    true => format!("{} → {} (+{})", fmt::bytes(p.bytes), fmt::bytes(p.room), fmt::bytes(p.room - p.bytes)),
+                    false => fmt::bytes(p.bytes),
+                })
+                .collect();
+            let rows: Vec<Row> = space.partitions.iter().zip(&subs).map(|(p, sub)| Row::new(&p.name).subtitle(sub)).collect();
+            let list = widgets::list(&mut c, t, f, y, &rows);
+            out.extend(hits(&list.rows, &(0..space.partitions.len()).map(Action::OpenSuper).collect::<Vec<_>>()));
+            y = list.bottom;
+            y = widgets::footnote(&mut c, t, f, y, l.pick(texts::superpart::NOTE));
+            let slot = if space.slot == 0 { "_a" } else { "_b" };
+            y = widgets::footnote(&mut c, t, f, y, &format!("super · {slot}"));
+        }
+    }
+    let refresh = widgets::list(&mut c, t, f, y + t.m.card_gap, &[Row::new(l.pick(texts::avb::REFRESH)).trail(Trail::None)]);
+    out.extend(hits(&refresh.rows, &[Action::SuperRefresh]));
+    y = refresh.bottom;
+    Frame::new(t, fit(c, t, y), out, l.pick(texts::page::SUPER_PARTITIONS), top)
+}
+
+/// One logical partition of super: what it holds, the most it can grow to,
+/// and a swipe to grow it there.
+pub fn super_partition(cx: &Ctx) -> Frame {
+    let (t, f, s, l) = (cx.t, cx.f, cx.state, cx.state.lang);
+    let mut c = long_page(cx);
+    let mut out = Vec::new();
+    let top = t.m.content_top;
+    let Some(Ok(space)) = &s.super_partitions else { unreachable!("the page of a logical partition opens from the list read") };
+    let Some(p) = space.partitions.get(s.super_chosen) else { unreachable!("the partition chosen is one the list read") };
+    let facts = [
+        (l.pick(texts::files::NAME), p.name.clone()),
+        (l.pick(texts::superpart::CURRENT), fmt::bytes(p.bytes)),
+        (l.pick(texts::superpart::MAXIMUM), fmt::bytes(p.room)),
+        (l.pick(texts::superpart::CAN_ADD), fmt::bytes(p.room.saturating_sub(p.bytes))),
+    ];
+    let y = widgets::info_card(&mut c, t, f, top, &facts);
+    let y = widgets::paragraph(&mut c, t, f, y, l.pick(texts::superpart::WHAT));
+    let y = widgets::footnote(&mut c, t, f, y, l.pick(texts::superpart::AFTER));
+    if p.growable() {
+        let (label, danger) = confirm_label(Confirm::SuperResize, s);
+        let track = widgets::confirm(&mut c, t, f, y + t.m.dp(24.0), label, danger, s.confirm);
+        out.push(Hit { rect: track, action: Action::Confirm(Confirm::SuperResize) });
+        Frame::new(t, fit(c, t, track.y + track.h), out, p.name.clone(), top)
+    } else {
+        let y = widgets::footnote(&mut c, t, f, y, l.pick(texts::superpart::NO_ROOM));
+        Frame::new(t, fit(c, t, y), out, p.name.clone(), top)
+    }
 }
 
 /// Giving the data partition's files the SELinux labels the installed

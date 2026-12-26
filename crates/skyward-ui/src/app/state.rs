@@ -86,6 +86,71 @@ pub enum RootError {
     Failed(String),
 }
 
+/// One of the checks in the current slot's top-level vbmeta image: dm-verity
+/// or AVB verification.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AvbCheck {
+    Verity,
+    Verification,
+}
+
+/// The AVB checks of the slot the phone runs from, as the runtime read them
+/// from its top-level vbmeta image.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AvbStatus {
+    /// Whether dm-verity is on.
+    pub verity: bool,
+    /// Whether AVB verification is on.
+    pub verification: bool,
+    /// Whether the bootloader is locked; none where the phone does not say.
+    pub locked: Option<bool>,
+}
+
+/// One logical partition of super, with the size it holds and the largest
+/// size it can be grown to inside super and its group.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SuperPartition {
+    pub name: String,
+    pub bytes: u64,
+    pub room: u64,
+}
+
+impl SuperPartition {
+    /// Whether super and its group leave room to grow it.
+    pub fn growable(&self) -> bool {
+        self.room > self.bytes
+    }
+}
+
+/// A maintenance tool kept from the modified recoveries that the rest of
+/// Skyward does not cover: clearing a forgotten lock screen, and the
+/// battery's statistics.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tool {
+    Lockscreen,
+    BatteryStats,
+}
+
+impl Tool {
+    /// The tools in the order their page lists them.
+    pub const ALL: [Tool; 2] = [Tool::Lockscreen, Tool::BatteryStats];
+}
+
+/// A physical partition under `/dev/block/by-name`, with the bytes it holds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PartImage {
+    pub name: String,
+    pub bytes: u64,
+}
+
+/// The logical partitions of super for the slot the phone runs from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SuperSpace {
+    /// The metadata slot read: 0 for _a, 1 for _b.
+    pub slot: u32,
+    pub partitions: Vec<SuperPartition>,
+}
+
 /// Choices the pages show and the user changes, and where installing
 /// stands.
 #[derive(Clone, Debug, PartialEq)]
@@ -109,6 +174,21 @@ pub struct State {
     /// What was last read of the root solutions and their modules; none
     /// before the page first asks.
     pub root: Option<Result<RootStatus, RootError>>,
+    /// What was last read of the current slot's AVB flags; none before the
+    /// page first asks.
+    pub avb: Option<Result<AvbStatus, String>>,
+    /// The logical partitions of super, as the runtime last read them; none
+    /// before the page first asks.
+    pub super_partitions: Option<Result<SuperSpace, String>>,
+    /// The partition whose page the super partition page opened.
+    pub super_chosen: usize,
+    /// The maintenance tool whose page the tools page opened.
+    pub tool_chosen: Tool,
+    /// The physical partitions under by-name, as the runtime last read
+    /// them, for backing up as raw images; none before the page first asks.
+    pub part_images: Option<Result<Vec<PartImage>, String>>,
+    /// The partition whose page the partition images page opened.
+    pub part_chosen: usize,
     /// The screen's brightness, as a share of the panel's normal maximum.
     pub brightness: f32,
     /// How long the screen stays on with nothing touched, by its place in
@@ -368,6 +448,12 @@ impl Default for State {
             locked: false,
             gate: GateInput::default(),
             root: None,
+            avb: None,
+            super_partitions: None,
+            super_chosen: 0,
+            tool_chosen: Tool::Lockscreen,
+            part_images: None,
+            part_chosen: 0,
             brightness: START_BRIGHTNESS,
             // Two minutes.
             screen_off: 3,

@@ -317,3 +317,27 @@ fn backup_metadata_stands_in_for_damaged_tables() {
     assert!(md.damaged[0].contains("bad tables checksum"));
     assert_eq!(md.partition("vendor_dlkm_b").unwrap().extents.len(), 3);
 }
+
+#[test]
+fn growing_a_partition_writes_only_its_slot_and_stops_at_its_room() {
+    let path = whole("grown");
+    let before_a = read(&path, 0).unwrap();
+    let before_c = read(&path, 2).unwrap();
+    let before_b = read(&path, 1).unwrap();
+    let held = before_b.partition("vendor_b").unwrap().bytes();
+    let room = before_b.room("vendor_b").unwrap();
+    assert!(room > held, "the fixture leaves room to grow");
+    let (written, grown) = skyward_lp::grow_to_room(&path, 1, "vendor_b").unwrap();
+    assert_eq!(grown, room);
+    assert_eq!(written.partition("vendor_b").unwrap().bytes(), room);
+    let after_b = read(&path, 1).unwrap();
+    let again = skyward_lp::grow_to_room(&path, 1, "vendor_b").unwrap_err();
+    let after_a = read(&path, 0).unwrap();
+    let after_c = read(&path, 2).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(after_b.partitions, written.partitions, "the grown table reads back from super");
+    assert_eq!(after_a.partitions, before_a.partitions, "slot a is left as it was");
+    assert_eq!(after_c.partitions, before_c.partitions, "the other metadata is left as it was");
+    assert!(format!("{again:#}").contains("no room to grow"), "{again:#}");
+    assert_eq!(read(&path, 1).is_err(), true, "the temporary super is gone");
+}

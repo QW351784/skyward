@@ -37,9 +37,9 @@ use skyward_sys::sleep::{Sleeper, Slept};
 use skyward_sys::uevent;
 use skyward_systems::Who;
 use skyward_ui::app::{
-    App, Asked, BackupAt, BackupEnd, BackupEntry, BackupRefusal, ClashChoice, Data, DownloadEnd, Effect, EraseStop, FileKind, FileOp,
+    App, Asked, AvbStatus, BackupAt, BackupEnd, BackupEntry, BackupRefusal, ClashChoice, Data, DownloadEnd, Effect, EraseStop, FileKind, FileOp,
     FileRow, FileTask, FolderRefused, FsAction, FsRow, Have, Held, ItemEnd, ItemState, JobEnd, Keep, Keys, LeftOut, LeftOutWhy, Log, LogSources,
-    Missing, MountFailure, NotUnlocked, Part, PartKind, PartStop, Place, RenameRefused, RootError, RootStatus, Screen, Shot, SkywardEnd, SkywardStage, Target, module_from_prop,
+    Missing, MountFailure, NotUnlocked, Part, PartImage, PartKind, PartStop, Place, RenameRefused, RootError, RootStatus, Screen, Shot, SkywardEnd, SkywardStage, SuperPartition, SuperSpace, Target, Tool, module_from_prop,
     Touch, UsbDrive, UsbLink, Wipe, DATA_OPENING, DATA_PARTITION, DOWNLOADS, INSTALL_UNFINISHED, USB_DRIVE,
 };
 use skyward_ui::fmt::TimeZone;
@@ -729,6 +729,190 @@ fn toggle_root_module(dir: &str, disable: bool) -> Result<()> {
         fs::remove_file(&flag).with_context(|| format!("remove {}", flag.display()))?;
     }
     Ok(())
+}
+
+/// Whether the phone's bootloader says it is locked; none where the
+/// bootloader does not say.
+fn bootloader_locked() -> Option<bool> {
+    match skyward_sys::prop("ro.boot.vbmeta.device_state").as_deref() {
+        Some("locked") => Some(true),
+        Some("unlocked") => Some(false),
+        _ => None,
+    }
+}
+
+/// Read the current slot's top-level vbmeta flags: dm-verity and AVB
+/// verification, as avbctl reads them.
+fn read_avb_status() -> Result<AvbStatus> {
+    let suffix = skyward_sys::prop("ro.boot.slot_suffix").unwrap_or_default();
+    let checks = skyward_install::commands::avbctl::read_checks(Path::new(skyward_block::BY_NAME), &suffix)
+        .with_context(|| format!("read AVB flags for slot suffix {suffix:?}"))?;
+    Ok(AvbStatus { verity: checks.verity, verification: checks.verification, locked: bootloader_locked() })
+}
+
+/// Turn dm-verity and/or AVB verification on or off in the current slot's
+/// top-level vbmeta image, leaving a check that is `None` as it is. A
+/// locked bootloader is refused, as avbctl without `--force` refuses it.
+fn apply_avb(verity: Option<bool>, verification: Option<bool>) -> Result<(AvbStatus, bool)> {
+    ensure!(bootloader_locked() != Some(true), "the bootloader is locked; unlock it before changing AVB flags");
+    let suffix = skyward_sys::prop("ro.boot.slot_suffix").unwrap_or_default();
+    let by_name = Path::new(skyward_block::BY_NAME);
+    let before = read_avb_status()?;
+    let mut changed = false;
+    for (check, want, now) in [
+        (skyward_install::commands::avbctl::Check::Verity, verity, before.verity),
+        (skyward_install::commands::avbctl::Check::Verification, verification, before.verification),
+    ] {
+        if let Some(on) = want
+            && on != now
+        {
+            skyward_install::commands::avbctl::set_check(by_name, &suffix, check, on)
+                .with_context(|| format!("set {check:?} to {on} for slot suffix {suffix:?}"))?;
+            changed = true;
+        }
+    }
+    Ok((read_avb_status()?, changed))
+}
+
+/// The metadata slot of super the phone runs from: the booted slot on an A/B
+/// phone, and the first copy otherwise.
+fn super_slot() -> u32 {
+    skyward_vab::current_slot().ok().flatten().map(|slot| slot.number()).unwrap_or(0)
+}
+
+/// The logical partitions of super for `slot`, with the room each has to
+/// grow. Copy-on-write snapshot partitions are left out: they are not
+/// system partitions to expand.
+fn super_space(slot: u32, md: &skyward_lp::Metadata) -> Result<SuperSpace> {
+    let mut partitions = Vec::new();
+    for p in &md.partitions {
+        if md.groups.get(p.group).is_some_and(|g| g.name == "cow") || p.name.ends_with("-cow") {
+            continue;
+        }
+        let room = md.room(&p.name)?;
+        partitions.push(SuperPartition { name: p.name.clone(), bytes: p.bytes(), room });
+    }
+    Ok(SuperSpace { slot, partitions })
+}
+
+/// Read the logical partitions of super for the slot the phone runs from.
+fn read_super_space() -> Result<SuperSpace> {
+    let slot = super_slot();
+    let super_dev = Path::new(skyward_block::BY_NAME).join("super");
+    let md = skyward_lp::read(&super_dev, slot).with_context(|| format!("read super metadata for slot {slot}"))?;
+    super_space(slot, &md)
+}
+
+/// Grow logical partition `name` in super to the most it can hold, writing
+/// only the running slot's metadata, and give the partitions read back.
+fn grow_super(name: &str) -> Result<SuperSpace> {
+    let slot = super_slot();
+    let super_dev = Path::new(skyward_block::BY_NAME).join("super");
+    let (md, _) = skyward_lp::grow_to_room(&super_dev, slot, name).with_context(|| format!("grow {name} in super"))?;
+    super_space(slot, &md)
+}
+
+/// Run a maintenance tool: clearing the lock screen's credentials and
+/// settings database, or deleting the battery's statistics file. Returns
+/// whether anything was actually removed; both need `/data/system` open.
+fn run_tool(tool: Tool) -> Result<bool> {
+    let system = Path::new("/data/system");
+    ensure!(system.is_dir(), "the data partition is not open");
+    match tool {
+        Tool::BatteryStats => {
+            let file = system.join("batterystats.bin");
+            if !file.exists() {
+                return Ok(false);
+            }
+            fs::remove_file(&file).with_context(|| format!("remove {}", file.display()))?;
+            Ok(true)
+        }
+        Tool::Lockscreen => {
+            let mut targets = Vec::new();
+            for name in [
+                "locksettings.db",
+                "locksettings.db-shm",
+                "locksettings.db-wal",
+                "gatekeeper.password.key",
+                "gatekeeper.pattern.key",
+                "gatekeeper.gesture.key",
+            ] {
+                targets.push(system.join(name));
+            }
+            if let Ok(users) = fs::read_dir(system.join("users")) {
+                for user in users.flatten() {
+                    let dir = user.path();
+                    if !dir.is_dir() {
+                        continue;
+                    }
+                    for name in ["gatekeeper.password.key", "gatekeeper.pattern.key", "gatekeeper.gesture.key"] {
+                        targets.push(dir.join(name));
+                    }
+                }
+            }
+            let mut removed = false;
+            for target in targets {
+                if target.exists() {
+                    fs::remove_file(&target).with_context(|| format!("remove {}", target.display()))?;
+                    removed = true;
+                }
+            }
+            Ok(removed)
+        }
+    }
+}
+
+/// The physical partitions under by-name that can be copied as raw images,
+/// sorted by name. `super` and `userdata` are left out: they are many
+/// gigabytes each, and the backup pages already cover the systems and the
+/// user's data in them.
+fn read_partitions() -> Result<Vec<PartImage>> {
+    let dir = Path::new(skyward_block::BY_NAME);
+    let mut parts = Vec::new();
+    for entry in fs::read_dir(dir).with_context(|| format!("list {}", dir.display()))?.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
+            continue;
+        }
+        if name == "super" || name == "userdata" {
+            continue;
+        }
+        let Ok(bytes) = skyward_block::size_bytes(entry.path()) else { continue };
+        if bytes == 0 {
+            continue;
+        }
+        parts.push(PartImage { name, bytes });
+    }
+    parts.sort_by(|a, b| a.name.cmp(&b.name));
+    Ok(parts)
+}
+
+/// Copy the partition `name` to Skyward/partitions/<name>.img on internal
+/// storage, through a temporary file that is renamed when every byte has
+/// been written and synced. Gives the partition and the bytes copied.
+fn backup_partition(name: &str) -> Result<(String, u64)> {
+    ensure!(!name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-'), "not a partition name: {name}");
+    ensure!(Path::new("/data/system").is_dir(), "the data partition is not open");
+    let source = Path::new(skyward_block::BY_NAME).join(name);
+    ensure!(source.exists(), "the phone has no partition {name}");
+    let dir = Path::new("/data/media/0/Skyward/partitions");
+    fs::create_dir_all(dir).with_context(|| format!("make {}", dir.display()))?;
+    let target = dir.join(format!("{name}.img"));
+    let temporary = dir.join(format!("{name}.img.part"));
+    let mut input = fs::File::open(&source).with_context(|| format!("open {}", source.display()))?;
+    let mut output = fs::File::create(&temporary).with_context(|| format!("make {}", temporary.display()))?;
+    let copied = match std::io::copy(&mut input, &mut output).with_context(|| format!("copy {name} to the image")) {
+        Ok(copied) => copied,
+        Err(e) => {
+            let _ = fs::remove_file(&temporary);
+            return Err(e);
+        }
+    };
+    if let Err(e) = output.sync_all().with_context(|| format!("sync {}", temporary.display())).and_then(|()| fs::rename(&temporary, &target).context("put the image in place")) {
+        let _ = fs::remove_file(&temporary);
+        return Err(e);
+    }
+    Ok((name.to_string(), copied))
 }
 
 fn clash_rule(choice: ClashChoice) -> skyward_files::Clash {
@@ -3024,6 +3208,43 @@ impl Pages<'_> {
                     Err(e) => Err(RootError::Failed(format!("{e:#}"))),
                 };
                 self.app.root_scanned(outcome, now);
+            }
+            // AVB flags in the current slot's top-level vbmeta image: read
+            // and changed through the same code avbctl runs for scripts.
+            Effect::ReadAvb => {
+                let outcome = read_avb_status().map_err(|e| format!("{e:#}"));
+                self.app.avb_read(outcome);
+            }
+            Effect::SetAvb { verity, verification } => {
+                let outcome = apply_avb(verity, verification).map_err(|e| format!("{e:#}"));
+                self.app.avb_changed(outcome, now);
+            }
+            // Logical partitions in super, read from the slot metadata, and
+            // growing one there to the most it can hold.
+            Effect::ReadSuper => {
+                let outcome = read_super_space().map_err(|e| format!("{e:#}"));
+                self.app.super_read(outcome);
+            }
+            Effect::GrowSuper { name } => {
+                let outcome = match self.installer.is_none() {
+                    true => grow_super(&name).map_err(|e| format!("{e:#}")),
+                    false => Err("an installer is running".into()),
+                };
+                self.app.super_grown(outcome, now);
+            }
+            // Maintenance tools kept from modified recoveries.
+            Effect::RunTool { tool } => {
+                let outcome = run_tool(tool).map_err(|e| format!("{e:#}"));
+                self.app.tool_done(outcome, now);
+            }
+            // Raw images of the physical partitions under by-name.
+            Effect::ReadParts => {
+                let outcome = read_partitions().map_err(|e| format!("{e:#}"));
+                self.app.parts_read(outcome);
+            }
+            Effect::BackupPart { name } => {
+                let outcome = backup_partition(&name).map_err(|e| format!("{e:#}"));
+                self.app.part_backed_up(outcome, now);
             }
             Effect::Relabel => self.relabel(now)?,
             Effect::StopRelabel => self.relabeler.as_ref().context("there is no relabeling to stop")?.stop(),

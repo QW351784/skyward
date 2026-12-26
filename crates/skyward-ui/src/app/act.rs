@@ -86,6 +86,27 @@ impl App {
                     return vec![Effect::ToggleRootModule { dir: module.dir.clone(), disable: module.enabled }];
                 }
             }
+            Action::AvbRefresh => return vec![Effect::ReadAvb],
+            Action::AvbToggle(check) => return self.avb_toggle(check, now),
+            Action::AvbDisableAll => return self.avb_all(false, now),
+            Action::AvbEnableAll => return self.avb_all(true, now),
+            Action::SuperRefresh => return vec![Effect::ReadSuper],
+            Action::OpenSuper(k) => {
+                self.state.super_chosen = k;
+                self.open(Screen::SuperPartition);
+                return Vec::new();
+            }
+            Action::OpenTool(tool) => {
+                self.state.tool_chosen = tool;
+                self.open(Screen::ToolDetail);
+                return Vec::new();
+            }
+            Action::PartRefresh => return vec![Effect::ReadParts],
+            Action::OpenPart(k) => {
+                self.state.part_chosen = k;
+                self.open(Screen::PartImage);
+                return Vec::new();
+            }
             // The switch moves at once; the runtime then tells how the WLAN
             // came up, or went off. How it was turned is kept between
             // starts.
@@ -1068,6 +1089,9 @@ impl App {
                     self.refresh();
                 }
             }
+            Confirm::SuperResize => fx.extend(self.super_grow(now)),
+            Confirm::Tool => fx.extend(self.tool_run(now)),
+            Confirm::BackupPart => fx.extend(self.part_backup(now)),
         }
         fx
     }

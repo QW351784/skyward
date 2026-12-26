@@ -33,6 +33,13 @@ pub(super) fn sidebar_section(screen: Screen, of_restore: bool) -> Option<Screen
         | Screen::Terminal
         | Screen::Relabel
         | Screen::Root
+        | Screen::Avb
+        | Screen::SuperPartitions
+        | Screen::SuperPartition
+        | Screen::Tools
+        | Screen::ToolDetail
+        | Screen::PartImages
+        | Screen::PartImage
         | Screen::Filesystems
         | Screen::Filesystem
         | Screen::PartWork

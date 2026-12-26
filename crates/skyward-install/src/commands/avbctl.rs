@@ -52,10 +52,36 @@ whose vbmeta image has been changed. Run with --force to change it all the same.
 ";
 
 /// What avbctl turns on and off.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Check {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Check {
+    /// dm-verity, which checks each block of a partition as it is read.
     Verity,
+    /// AVB verification, the bootloader's checking of the partitions.
     Verification,
+}
+
+/// Whether each of the two checks is on in a slot's top-level vbmeta
+/// image.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Checks {
+    pub verity: bool,
+    pub verification: bool,
+}
+
+/// Whether each check is on for `suffix`'s slot, looking in the partitions
+/// named under `by_name`: the slot's `vbmeta` partition, or its `boot`
+/// partition where there is none.
+pub fn read_checks(by_name: &Path, suffix: &str) -> io::Result<Checks> {
+    let phone = Phone { by_name, suffix, locked: false };
+    Ok(Checks { verity: is_on(&phone, Check::Verity)?, verification: is_on(&phone, Check::Verification)? })
+}
+
+/// Turn `check` on or off for `suffix`'s slot, changing only its flag in
+/// the slot's top-level vbmeta image and leaving the rest as it was. The
+/// caller decides whether a locked bootloader allows the change.
+pub fn set_check(by_name: &Path, suffix: &str, check: Check, on: bool) -> io::Result<()> {
+    let phone = Phone { by_name, suffix, locked: false };
+    set(&phone, check, on)
 }
 
 impl Check {

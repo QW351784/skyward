@@ -359,6 +359,9 @@ impl App {
     pub(super) fn arrive_at(&mut self, s: Screen) -> Vec<Effect> {
         match s {
             Screen::Mount => vec![Effect::ReadMounts],
+            Screen::Avb => vec![Effect::ReadAvb],
+            Screen::SuperPartitions => vec![Effect::ReadSuper],
+            Screen::PartImages => vec![Effect::ReadParts],
             Screen::Filesystems => vec![Effect::ReadFilesystems],
             Screen::Slot | Screen::Reboot => vec![Effect::ReadSlots],
             Screen::Systems => vec![Effect::ReadSystems],

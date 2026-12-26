@@ -39,6 +39,7 @@ use std::borrow::Cow;
 use std::collections::BTreeSet;
 
 mod act;
+mod avb;
 mod backup;
 mod brightness;
 mod decrypt;
@@ -54,6 +55,7 @@ mod keys;
 mod manager;
 mod mount;
 mod nav;
+mod partimage;
 mod power;
 mod prefs;
 mod reboot;
@@ -64,9 +66,11 @@ mod skyward;
 mod state;
 mod systems;
 mod split;
+mod superpart;
 mod terminal;
 #[cfg(test)]
 mod testing;
+mod tools;
 mod typing;
 mod update;
 mod wipe;
@@ -111,6 +115,22 @@ pub enum Screen {
     Lock,
     /// Root solutions found on the phone and the modules they load.
     Root,
+    /// The current slot's AVB checks: dm-verity, AVB verification, and
+    /// switches that turn them on or off.
+    Avb,
+    /// The logical partitions of super, with the room each has to grow.
+    SuperPartitions,
+    /// One logical partition of super, and a swipe to grow it to the most it
+    /// can hold.
+    SuperPartition,
+    /// Maintenance tools: clearing a lock screen and battery statistics.
+    Tools,
+    /// One maintenance tool, with its warning and a swipe to run it.
+    ToolDetail,
+    /// The physical partitions that can be backed up as raw images.
+    PartImages,
+    /// One partition, with a swipe to back it up as a raw image.
+    PartImage,
     Reboot,
     Wipe,
     /// A factory reset: what it leaves of internal storage, what it erases
@@ -276,6 +296,14 @@ pub enum Confirm {
     RemoveSystem,
     /// Install the system the installer holds with the room chosen.
     InstallSystem,
+    /// Grow the logical partition the super partition page shows to the
+    /// largest size it can hold.
+    SuperResize,
+    /// Run the maintenance tool the tool page shows.
+    Tool,
+    /// Back up the partition the partition image page shows as a raw image
+    /// on internal storage.
+    BackupPart,
 }
 
 /// What a control does when touched.
@@ -304,6 +332,24 @@ pub enum Action {
     /// in the list the Root page shows, so that it does not load on the
     /// next start.
     RootToggle(usize),
+    /// Read the current slot's AVB flags afresh.
+    AvbRefresh,
+    /// Turn one of the current slot's AVB checks on or off.
+    AvbToggle(AvbCheck),
+    /// Turn both AVB verification and dm-verity off for the current slot.
+    AvbDisableAll,
+    /// Turn both AVB verification and dm-verity back on for the current slot.
+    AvbEnableAll,
+    /// Read the logical partitions of super afresh.
+    SuperRefresh,
+    /// Open the page of the logical partition at this place in the list.
+    OpenSuper(usize),
+    /// Open the page of this maintenance tool.
+    OpenTool(Tool),
+    /// Read the physical partitions under by-name afresh.
+    PartRefresh,
+    /// Open the page of the partition at this place in the list.
+    OpenPart(usize),
     Toggle(Switch),
     RebootTarget(usize),
     /// Choose or leave out what the wipe page erases.
@@ -753,6 +799,22 @@ pub enum Effect {
     ScanRoot,
     /// Write or remove the `disable` file of a module.
     ToggleRootModule { dir: String, disable: bool },
+    /// Read the current slot's top-level vbmeta flags.
+    ReadAvb,
+    /// Turn dm-verity and/or AVB verification on or off in the current
+    /// slot's top-level vbmeta; none leaves that check as it is.
+    SetAvb { verity: Option<bool>, verification: Option<bool> },
+    /// Read the logical partitions of super for the slot the phone runs from.
+    ReadSuper,
+    /// Grow this logical partition of super to the most it can hold.
+    GrowSuper { name: String },
+    /// Run this maintenance tool, which deletes files under /data/system.
+    RunTool { tool: Tool },
+    /// Read the physical partitions under /dev/block/by-name.
+    ReadParts,
+    /// Copy this partition to Skyward/partitions/<name>.img on internal
+    /// storage, checking every byte read matches before it is put there.
+    BackupPart { name: String },
 }
 
 enum Drag {
