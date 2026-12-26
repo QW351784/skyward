@@ -179,4 +179,9 @@ crates/skyward/src/ui.rs                    preflash_backup / package_digest_ok 
 - `cargo test --locked --workspace` 全量通过（本地缺 lz4 的 `skyward-bootimg` 测试与 overlayfs 导致 inode 复用的
   `skyward-files` 测试除外；相关改动包 config/crypto/vab/skyward/ui/install/lp/pack 全绿）。
 - `cargo clippy --locked --workspace --all-targets -- -D warnings` 零警告；Android 目标 clippy 零警告。
+- GitHub Actions run `51967188878`（`663657e`）全部通过：`dipper`、`lmi` 与 `Lint and test` 均 success，
+  自动矩阵共 24 个带 `[stock]` 的机型通过；`r8q` 的配置还没有 `[stock]`，暂按上游说明手工打包，不进入自动矩阵。
+- CI 产物（解压后为单个镜像，镜像与本地打包的 `skyward-test-{dipper,lmi}.img` 字节一致）：
+  - `skyward-663657e-dipper-lineage-22.2-20261219.zip`：67,108,864 字节，镜像 SHA-256 `edd0580ebbe8a3ddf5b95baacddd9db1bbce2f2c43de90d6ea17ad42df52c1bc`。
+  - `skyward-663657e-lmi-lineage-23.2-20261223.zip`：134,217,728 字节，镜像 SHA-256 `b2a9ebc843831ec670d477bcb80c3c232d1ad65cdc4e2086b0553172a394c4e7`。
 - 尚未在真机运行：显示亮度/触屏、数据解密、刷机与备份需上机复测。
