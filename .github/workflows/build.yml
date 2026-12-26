@@ -101,7 +101,10 @@ jobs:
             test -f "devices/$DEVICE.toml"
             echo "devices=$(jq -nc --arg device "$DEVICE" '[$device]')" >> "$GITHUB_OUTPUT"
           else
-            echo "devices=$(basename -s .toml devices/*.toml | jq -R . | jq -sc .)" >> "$GITHUB_OUTPUT"
+            # A device whose configuration has no [stock] build yet (r8q:
+            # images are packed by hand, see docs/r8q-port.md) cannot use
+            # the stock-recovery step, so it is not in the automatic matrix.
+            echo "devices=$(for f in devices/*.toml; do if grep -q '^\[stock\]' "$f"; then basename -s .toml "$f"; fi; done | jq -R . | jq -sc .)" >> "$GITHUB_OUTPUT"
           fi
 
   recovery:
