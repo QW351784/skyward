@@ -1,8 +1,8 @@
 use crate::app::{
     Action, BackupAt, BackupEnd, BackupField, BackupJob, Check, ClashChoice, Confirm, Damage, Data, Dock, DownloadEnd, EraseStop, Field, FileKind,
-    FileOp, FileTask, Fold, Folder, Frame, FsAction, FsChoice, FsRow, Have, HeroArt, Hit, Install, JobEnd, Keep, Keys, LeftOut, LeftOutWhy, Log,
+    FileOp, FileTask, Fold, Folder, Frame, FsAction, FsChoice, FsRow, GateError, GateMode, Have, HeroArt, Hit, Install, JobEnd, Keep, Keys, LeftOut, LeftOutWhy, Log,
     Menu, Missing, Part, Pick, Place, Region, Rows,
-    Screen, SkywardCheck, SkywardEnd, SkywardJob, SkywardStage, Slider, Source, State, Switch, SystemsWork, Target, UsbDrive, UsbLink, Wipe,
+    RootError, Screen, SkywardCheck, SkywardEnd, SkywardJob, SkywardStage, Slider, Source, State, Switch, SystemsWork, Target, UsbDrive, UsbLink, Wipe,
     ADDABLE, BACKUP_PARTS, DATA_PART, DATA_PARTITION, DOWNLOADS, FASTBOOT_CHOICES, LOGS, MEDIA_PART, SCREEN_OFF, TARGETS, TIME_ZONES, UTC, WIPES, installs, listed, slider_place, starting,
 };
 use crate::canvas::Canvas;
@@ -16,7 +16,7 @@ use crate::lang::{same, Lang, Text};
 use crate::search;
 use crate::term::{self, Term};
 use crate::texts;
-use crate::theme::Theme;
+use crate::theme::{Accent, ACCENTS, Theme};
 use crate::icons::{self, Icon};
 use crate::widgets::{self, Caption, Detail, DockButton, Fact, Outline, Row, Spec, SystemCard, SystemMark, Tone, Trail};
 use skyward_info::{DeviceInfo, VERSION};
@@ -67,6 +67,11 @@ pub fn render(screen: Screen, cx: &Ctx) -> Frame {
         Screen::Decrypt => decrypt(cx),
         Screen::Home => home(cx),
         Screen::Settings => settings(cx),
+        Screen::Accent => accent(cx),
+        Screen::GateSetup => gate_setup(cx),
+        Screen::GatePin => gate_pin(cx),
+        Screen::Lock => lock(cx),
+        Screen::Root => root(cx),
         Screen::Reboot => reboot(cx),
         Screen::Wipe => wipe(cx),
         Screen::FactoryReset => reset(cx),
@@ -388,8 +393,9 @@ pub fn settings(cx: &Ctx) -> Frame {
     let general = widgets::list(&mut c, t, f, y, &[
         Row::new(l.pick(texts::page::LANGUAGE)).icon(BLUE, Icon::Globe).trail(Trail::Value(l.name())),
         Row::new(l.pick(texts::page::TIME_ZONE)).icon(ORANGE, Icon::Clock).trail(Trail::Value(s.zone_name())),
+        Row::new(l.pick(texts::accent::TITLE)).icon(s.accent.light(), Icon::Gear).trail(Trail::Value(accent_name(l, s.accent))),
     ]);
-    out.extend(hits(&general.rows, &[Action::Open(Screen::Language), Action::Open(Screen::TimeZone)]));
+    out.extend(hits(&general.rows, &[Action::Open(Screen::Language), Action::Open(Screen::TimeZone), Action::Open(Screen::Accent)]));
     y = widgets::section(&mut c, t, f, general.bottom, "USB");
     let usb = widgets::list(&mut c, t, f, y, &[Row::new(l.pick(texts::settings::FILE_TRANSFER)).icon(BLUE, Icon::Usb).trail(Trail::Switch(s.file_transfer))]);
     out.extend(hits(&usb.rows, &[Action::Toggle(Switch::FileTransfer)]));
@@ -397,6 +403,12 @@ pub fn settings(cx: &Ctx) -> Frame {
     let adb = widgets::list(&mut c, t, f, y + t.m.card_gap, &[Row::new(l.pick(texts::settings::ADB)).icon(GREEN, Icon::Terminal).trail(Trail::Switch(s.adb))]);
     out.extend(hits(&adb.rows, &[Action::Toggle(Switch::Adb)]));
     y = widgets::footnote(&mut c, t, f, adb.bottom, l.pick(texts::settings::ADB_NOTE));
+    y = widgets::section(&mut c, t, f, y, l.pick(texts::gate::SECTION));
+    let lock_state = l.pick(if s.lock.is_some() { texts::gate::ON } else { texts::gate::OFF });
+    let lock_row = Row::new(l.pick(texts::gate::TITLE)).icon(RED, Icon::Lock).trail(Trail::Value(lock_state));
+    let gate = widgets::list(&mut c, t, f, y, &[lock_row]);
+    out.extend(hits(&gate.rows, &[Action::Open(Screen::GateSetup)]));
+    y = widgets::footnote(&mut c, t, f, gate.bottom, l.pick(texts::gate::NOTE));
     y = widgets::section(&mut c, t, f, y, l.pick(texts::settings::DEBUGGING));
     let debug = widgets::list(&mut c, t, f, y, &[Row::new(l.pick(texts::page::TERMINAL)).icon(SLATE, Icon::Terminal)]);
     out.extend(hits(&debug.rows, &[Action::Open(Screen::Terminal)]));
@@ -428,6 +440,110 @@ fn skyward_value(cx: &Ctx) -> Option<&'static str> {
         (Some(n), _) if n.newer && n.build.is_some() => Some(l.pick(texts::update::NEW_VERSION)),
         _ => None,
     }
+}
+
+/// The accent colour the pages are drawn in, opened from the settings: a
+/// theme engine in the manner of OrangeFox's, with the ink each choice
+/// wears picked for light and dark pages alike.
+pub fn accent(cx: &Ctx) -> Frame {
+    let (t, f, s, l) = (cx.t, cx.f, cx.state, cx.state.lang);
+    let mut c = page(cx);
+    let top = t.m.content_top;
+    let rows: Vec<Row> = ACCENTS.iter().map(|&a| Row::new(accent_name(l, a)).trail(Trail::Check(s.accent == a))).collect();
+    let list = widgets::list(&mut c, t, f, top, &rows);
+    let picks: Vec<Action> = (0..ACCENTS.len()).map(Action::Accent).collect();
+    widgets::footnote(&mut c, t, f, list.bottom, l.pick(texts::accent::NOTE));
+    Frame::new(t, c, hits(&list.rows, &picks), l.pick(texts::accent::TITLE), top)
+}
+
+/// The name an accent colour is shown by.
+fn accent_name(l: Lang, accent: Accent) -> &'static str {
+    l.pick(match accent {
+        Accent::Skyward => texts::accent::SKYWARD,
+        Accent::Fox => texts::accent::FOX,
+        Accent::Leaf => texts::accent::LEAF,
+        Accent::Grape => texts::accent::GRAPE,
+        Accent::Rose => texts::accent::ROSE,
+        Accent::Lagoon => texts::accent::LAGOON,
+    })
+}
+
+/// The recovery lock's own settings, opened from the settings: whether it
+/// is on, and the way to set a PIN, change it or turn the lock off. Doing
+/// any of the three asks for the PIN on the lock's PIN page first.
+pub fn gate_setup(cx: &Ctx) -> Frame {
+    let (t, f, s, l) = (cx.t, cx.f, cx.state, cx.state.lang);
+    let mut c = long_page(cx);
+    let top = t.m.content_top;
+    let mut rows = Vec::new();
+    let mut picks = Vec::new();
+    if s.lock.is_some() {
+        rows.push(Row::new(l.pick(texts::gate::CHANGE)).trail(Trail::None));
+        picks.push(Action::GateSet);
+        rows.push(Row::new(l.pick(texts::gate::REMOVE)).trail(Trail::None));
+        picks.push(Action::GateRemove);
+    } else {
+        rows.push(Row::new(l.pick(texts::gate::SET)).trail(Trail::None));
+        picks.push(Action::GateSet);
+    }
+    let list = widgets::list(&mut c, t, f, top, &rows);
+    let out = hits(&list.rows, &picks);
+    let note = if s.lock.is_some() { texts::gate::CHANGE_NOTE } else { texts::gate::NOTE };
+    let y = widgets::footnote(&mut c, t, f, list.bottom, l.pick(note));
+    Frame::new(t, fit(c, t, y), out, l.pick(texts::gate::TITLE), top)
+}
+
+/// The recovery lock at start: the PIN page before the pages behind it
+/// show. Nothing else answers while it stands.
+pub fn lock(cx: &Ctx) -> Frame {
+    gate_pin_page(cx, true)
+}
+
+/// The recovery lock's PIN page opened from its settings: setting a new
+/// PIN, confirming it, or giving the current one before changing or
+/// turning the lock off.
+pub fn gate_pin(cx: &Ctx) -> Frame {
+    gate_pin_page(cx, false)
+}
+
+/// The PIN page both the start's lock and the settings' use: a title and a
+/// line on where the entry stands, the digits typed as dots, and the
+/// keypad that types them.
+fn gate_pin_page(cx: &Ctx, boot: bool) -> Frame {
+    let (t, f, s, l) = (cx.t, cx.f, cx.state, cx.state.lang);
+    let m = &t.m;
+    let x = m.w as f32 / 2.0;
+    let g = &s.gate;
+    use GateError::{Mismatch, Short, Wrong};
+    let (title, note, ink) = match (g.mode, g.error) {
+        (GateMode::Unlock, Some(Wrong)) => (l.pick(texts::gate::UNLOCK), l.pick(texts::gate::WRONG), t.pal.danger),
+        (GateMode::Unlock, _) => (l.pick(texts::gate::UNLOCK), l.pick(texts::gate::UNLOCK_NOTE), t.pal.subtitle),
+        (GateMode::New, Some(Short)) | (GateMode::Confirm, Some(Short)) => {
+            let title = if g.mode == GateMode::New { texts::gate::ENTER_NEW } else { texts::gate::ENTER_CONFIRM };
+            (l.pick(title), l.pick(texts::gate::TOO_SHORT), t.pal.danger)
+        }
+        (GateMode::New, Some(Mismatch)) => (l.pick(texts::gate::ENTER_NEW), l.pick(texts::gate::MISMATCH), t.pal.danger),
+        (GateMode::New, _) => (l.pick(texts::gate::ENTER_NEW), l.pick(texts::gate::NOTE), t.pal.subtitle),
+        (GateMode::Confirm, _) => (l.pick(texts::gate::ENTER_CONFIRM), l.pick(texts::gate::NOTE), t.pal.subtitle),
+        (GateMode::VerifyChange, Some(Wrong)) | (GateMode::VerifyOff, Some(Wrong)) => {
+            (l.pick(texts::gate::ENTER_CURRENT), l.pick(texts::gate::WRONG), t.pal.danger)
+        }
+        (GateMode::VerifyChange, _) | (GateMode::VerifyOff, _) => {
+            (l.pick(texts::gate::ENTER_CURRENT), l.pick(texts::gate::CHANGE_NOTE), t.pal.subtitle)
+        }
+    };
+    let mut c = page(cx);
+    let mut out = Vec::new();
+    let top = if boot { m.dp(130.0) } else { t.m.content_top + m.dp(32.0) };
+    let room = m.w as f32 - m.title_x * 2.0;
+    let more = widgets::centred(&mut c, &f.heading, title, x, top, m.dp(24.0), m.dp(TITLE_PITCH), t.pal.text, room);
+    widgets::centred(&mut c, &f.body, note, x, top + m.dp(36.0) + more, m.sub_px, m.sub_pitch, ink, room);
+    let keys_top = m.h as f32 - widgets::keypad_height(t);
+    let caps = widgets::keypad(&mut c, t, f, l, keys_top, &s.keys_held());
+    out.extend(caps.into_iter().map(|(rect, cap)| Hit { rect, action: Action::GateKey(cap) }));
+    widgets::code_dots(&mut c, t, x, keys_top - m.dp(92.0), g.code.chars().count());
+    let frame = Frame::new(t, c, out, l.pick(texts::gate::TITLE), top);
+    if boot { Frame { header: false, back: false, ..frame } } else { frame }
 }
 
 /// How long the screen stays on with nothing touched, opened from the
@@ -930,6 +1046,35 @@ pub fn install(cx: &Ctx) -> Frame {
         out.extend(hits(&options.rows, &[Action::Toggle(Switch::KeepRecovery)]));
         y = widgets::footnote(&mut c, t, f, options.bottom, l.pick(texts::install::FLASH_SKYWARD_AGAIN_NOTE));
     }
+    // TWRP's flash queue: packages lined up on the Install page, flashed
+    // one after another from the top.
+    y = widgets::section(&mut c, t, f, y, l.pick(texts::queue::TITLE));
+    let waiting = &cx.state.queue;
+    let n = waiting.len();
+    let queued = if waiting.is_empty() {
+        widgets::list(&mut c, t, f, y, &[Row::new(l.pick(texts::queue::EMPTY)).trail(Trail::None)])
+    } else {
+        let sizes: Vec<String> = waiting.iter().map(|item| fmt::bytes(item.size)).collect();
+        let rows: Vec<Row> = waiting
+            .iter()
+            .zip(&sizes)
+            .map(|(item, size)| Row::new(&item.name).subtitle(size).trail(Trail::Text(l.pick(texts::queue::REMOVE))))
+            .collect();
+        let list = widgets::list(&mut c, t, f, y, &rows);
+        let picks: Vec<Action> = (0..n).map(Action::QueueRemove).collect();
+        out.extend(hits(&list.rows, &picks));
+        list
+    };
+    let mut controls: Vec<Row> = vec![Row::new(l.pick(texts::queue::ADD)).trail(Trail::None)];
+    let mut acts = vec![Action::QueueAdd];
+    if n > 0 {
+        controls.push(Row::new(l.pick(texts::queue::START)).trail(Trail::None));
+        controls.push(Row::new(l.pick(texts::queue::CLEAR)).trail(Trail::None));
+        acts.extend([Action::QueueStart, Action::QueueClear]);
+    }
+    let boxed = widgets::list(&mut c, t, f, queued.bottom + t.m.card_gap, &controls);
+    out.extend(hits(&boxed.rows, &acts));
+    y = widgets::footnote(&mut c, t, f, boxed.bottom, l.pick(texts::queue::NOTE));
     Frame::new(t, fit(c, t, y), out, l.pick(texts::page::INSTALL), top)
 }
 
@@ -2313,6 +2458,7 @@ pub fn advanced(cx: &Ctx) -> Frame {
         Row::new(l.pick(texts::page::RELABEL)).icon(PURPLE, Icon::Shield),
         Row::new(l.pick(texts::page::FILESYSTEMS)).icon(RED, Icon::Mount),
         Row::new(l.pick(texts::page::LOGS)).icon(ORANGE, Icon::Log),
+        Row::new(l.pick(texts::root::TITLE)).icon(GREEN, Icon::Shield),
         Row::new(l.pick(texts::page::UPDATE)).icon(GREEN, Icon::Layers).trail(Trail::Value(update_value(cx))),
     ]);
     let out = hits(&tools.rows, &[
@@ -2321,9 +2467,78 @@ pub fn advanced(cx: &Ctx) -> Frame {
         Action::Open(Screen::Relabel),
         Action::Open(Screen::Filesystems),
         Action::Open(Screen::Logs),
+        Action::Open(Screen::Root),
         Action::Open(Screen::Update),
     ]);
     Frame::new(t, c, out, l.pick(texts::page::ADVANCED), top)
+}
+
+/// OrangeFox's root and module manager, carried into Skyward: which of
+/// Magisk, KernelSU and APatch is installed, and the modules under
+/// `/data/adb/modules`, each with a switch that writes or removes the
+/// module's `disable` file.
+pub fn root(cx: &Ctx) -> Frame {
+    let (t, f, s, l) = (cx.t, cx.f, cx.state, cx.state.lang);
+    let mut c = long_page(cx);
+    let mut out = Vec::new();
+    let top = t.m.content_top;
+    let mut y = top;
+    match &s.root {
+        None => {
+            y = widgets::footnote(&mut c, t, f, y, l.pick(texts::root::READING));
+        }
+        Some(Err(RootError::Locked)) => {
+            y = widgets::footnote(&mut c, t, f, y, l.pick(texts::root::LOCKED));
+        }
+        Some(Err(RootError::Failed(why))) => {
+            y = widgets::footnote(&mut c, t, f, y, why);
+        }
+        Some(Ok(status)) => {
+            y = widgets::section_first(&mut c, t, f, y, l.pick(texts::root::STATUS));
+            let (yes, no) = (l.pick(texts::root::INSTALLED), l.pick(texts::root::ABSENT));
+            let rows = [
+                Row::new(l.pick(texts::root::MAGISK)).trail(Trail::Value(if status.magisk { yes } else { no })),
+                Row::new(l.pick(texts::root::KERNELSU)).trail(Trail::Value(if status.kernelsu { yes } else { no })),
+                Row::new(l.pick(texts::root::APATCH)).trail(Trail::Value(if status.apatch { yes } else { no })),
+            ];
+            let found = widgets::list(&mut c, t, f, y, &rows);
+            y = widgets::section(&mut c, t, f, found.bottom, l.pick(texts::root::MODULES));
+            if status.modules.is_empty() {
+                let empty = widgets::list(&mut c, t, f, y, &[Row::new(l.pick(texts::root::EMPTY)).trail(Trail::None)]);
+                y = empty.bottom;
+            } else {
+                let subs: Vec<String> = status
+                    .modules
+                    .iter()
+                    .map(|m| {
+                        let mut parts: Vec<&str> = Vec::new();
+                        if !m.version.is_empty() {
+                            parts.push(&m.version);
+                        }
+                        if !m.author.is_empty() {
+                            parts.push(&m.author);
+                        }
+                        if parts.is_empty() { m.dir.clone() } else { parts.join(" · ") }
+                    })
+                    .collect();
+                let rows: Vec<Row> = status
+                    .modules
+                    .iter()
+                    .zip(&subs)
+                    .map(|(m, sub)| Row::new(&m.name).subtitle(sub).trail(Trail::Switch(m.enabled)))
+                    .collect();
+                let modules = widgets::list(&mut c, t, f, y, &rows);
+                let picks: Vec<Action> = (0..status.modules.len()).map(Action::RootToggle).collect();
+                out.extend(hits(&modules.rows, &picks));
+                y = modules.bottom;
+            }
+            y = widgets::footnote(&mut c, t, f, y, l.pick(texts::root::NOTE));
+        }
+    }
+    let scan = widgets::list(&mut c, t, f, y + t.m.card_gap, &[Row::new(l.pick(texts::root::SCAN)).trail(Trail::None)]);
+    out.extend(hits(&scan.rows, &[Action::RootScan]));
+    y = scan.bottom;
+    Frame::new(t, fit(c, t, y), out, l.pick(texts::root::TITLE), top)
 }
 
 /// Giving the data partition's files the SELinux labels the installed

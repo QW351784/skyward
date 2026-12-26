@@ -8,6 +8,7 @@ pub mod fling;
 pub mod fmt;
 pub mod focus;
 pub mod font;
+pub mod gate;
 pub mod geom;
 pub mod glow;
 pub mod icons;

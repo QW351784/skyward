@@ -39,7 +39,7 @@ use skyward_systems::Who;
 use skyward_ui::app::{
     App, Asked, BackupAt, BackupEnd, BackupEntry, BackupRefusal, ClashChoice, Data, DownloadEnd, Effect, EraseStop, FileKind, FileOp,
     FileRow, FileTask, FolderRefused, FsAction, FsRow, Have, Held, ItemEnd, ItemState, JobEnd, Keep, Keys, LeftOut, LeftOutWhy, Log, LogSources,
-    Missing, MountFailure, NotUnlocked, Part, PartKind, PartStop, Place, RenameRefused, Screen, Shot, SkywardEnd, SkywardStage, Target,
+    Missing, MountFailure, NotUnlocked, Part, PartKind, PartStop, Place, RenameRefused, RootError, RootStatus, Screen, Shot, SkywardEnd, SkywardStage, Target, module_from_prop,
     Touch, UsbDrive, UsbLink, Wipe, DATA_OPENING, DATA_PARTITION, DOWNLOADS, INSTALL_UNFINISHED, USB_DRIVE,
 };
 use skyward_ui::fmt::TimeZone;
@@ -679,6 +679,58 @@ fn look_for_drive(plugged: &mut Option<Plugged>, seen: &mut Option<String>) -> R
 }
 
 /// What a choice on the clash page asks of the work on files.
+/// Read the root solutions and modules under `/data/adb`: Magisk,
+/// KernelSU and APatch are told apart by the folders they keep there, and
+/// every module under `/data/adb/modules` by its `module.prop`, disabled
+/// where it holds a `disable` file.
+fn scan_root() -> Result<RootStatus, RootError> {
+    let root = Path::new("/data/adb");
+    if !root.is_dir() {
+        return Ok(RootStatus::default());
+    }
+    let modules_dir = root.join("modules");
+    let mut modules = Vec::new();
+    match fs::read_dir(&modules_dir) {
+        Ok(entries) => {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if !path.is_dir() {
+                    continue;
+                }
+                let Some(dir) = path.file_name().and_then(|name| name.to_str()).map(str::to_string) else { continue };
+                let prop = fs::read_to_string(path.join("module.prop")).unwrap_or_default();
+                let enabled = !path.join("disable").exists();
+                modules.push(module_from_prop(&dir, &prop, enabled));
+            }
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(RootError::Failed(format!("{e:#}"))),
+    }
+    modules.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()).then_with(|| a.dir.cmp(&b.dir)));
+    Ok(RootStatus {
+        magisk: root.join("magisk").exists() || root.join("magisk.db").exists(),
+        kernelsu: root.join("ksu").exists() || root.join("ksud").exists(),
+        apatch: root.join("ap").exists(),
+        modules,
+    })
+}
+
+/// Write or remove the `disable` file of the module kept in `dir` under
+/// `/data/adb/modules`, so that it does not load on the next start. The
+/// module's files are left as they are.
+fn toggle_root_module(dir: &str, disable: bool) -> Result<()> {
+    ensure!(!dir.is_empty() && !dir.contains('/') && dir != "." && dir != "..", "not a module directory: {dir}");
+    let module = Path::new("/data/adb/modules").join(dir);
+    ensure!(module.is_dir(), "the module {dir} is not there");
+    let flag = module.join("disable");
+    if disable {
+        fs::write(&flag, b"").with_context(|| format!("write {}", flag.display()))?;
+    } else if flag.exists() {
+        fs::remove_file(&flag).with_context(|| format!("remove {}", flag.display()))?;
+    }
+    Ok(())
+}
+
 fn clash_rule(choice: ClashChoice) -> skyward_files::Clash {
     match choice {
         ClashChoice::Replace => skyward_files::Clash::Replace,
@@ -1498,6 +1550,11 @@ impl<'a> Pages<'a> {
             }
         };
         app.take_settings(kept.held(), named);
+        // A recovery lock set in the settings holds the pages behind its
+        // PIN page at start, as soon as they would show.
+        if !matches!(first, Screen::Fastboot | Screen::CantStart | Screen::Unhandled) {
+            app.arm_lock();
+        }
         for what in missing {
             app.started_without(what);
         }
@@ -2205,6 +2262,14 @@ impl Pages<'_> {
                     }
                     power(target)?;
                 }
+                // The flash queue goes on to the package after one that
+                // went in, once nothing else stands between them.
+                if self.eraser.is_none()
+                    && self.leave_at.is_none()
+                    && let Some(next) = self.app.continue_queue(now)
+                {
+                    self.effect(next, now)?;
+                }
             }
         }
         Ok(())
@@ -2276,6 +2341,13 @@ impl Pages<'_> {
         if erased {
             self.eraser = None;
             self.metadata_remade()?;
+            // A queued package waits for what the one before it asked to
+            // erase, and starts once that is done.
+            if self.leave_at.is_none()
+                && let Some(next) = self.app.continue_queue(now)
+            {
+                self.effect(next, now)?;
+            }
         }
         Ok(())
     }
@@ -2936,6 +3008,23 @@ impl Pages<'_> {
                 self.app.file_job_started(FileTask::Delete { paths });
             }
             Effect::StopJob => self.worker.as_ref().context("there is no work on files to stop")?.stop(),
+            // Root solutions and their modules: read under /data/adb, which
+            // only an open data partition holds.
+            Effect::ScanRoot => {
+                let outcome = match self.app.state.data.storage_open() {
+                    true => scan_root(),
+                    false => Err(RootError::Locked),
+                };
+                self.app.root_scanned(outcome, now);
+            }
+            Effect::ToggleRootModule { dir, disable } => {
+                let outcome = match toggle_root_module(&dir, disable) {
+                    Ok(()) if self.app.state.data.storage_open() => scan_root(),
+                    Ok(()) => Err(RootError::Locked),
+                    Err(e) => Err(RootError::Failed(format!("{e:#}"))),
+                };
+                self.app.root_scanned(outcome, now);
+            }
             Effect::Relabel => self.relabel(now)?,
             Effect::StopRelabel => self.relabeler.as_ref().context("there is no relabeling to stop")?.stop(),
             // Partitions that cannot be read are the page's to say.

@@ -5,9 +5,16 @@ use super::*;
 impl App {
     /// Carry out a tapped control.
     pub(super) fn act(&mut self, action: Action, now: u64) -> Vec<Effect> {
+        // Held behind the recovery lock, nothing but its PIN page answers.
+        if self.state.locked && !matches!(action, Action::GateKey(_)) {
+            return Vec::new();
+        }
         let l = self.state.lang;
         match action {
             Action::Open(s) => {
+                // A package chosen in a place is installed at once unless the
+                // flash queue is what opened the place's page.
+                self.state.queue_mode = false;
                 if s == Screen::Search && self.screen() == Screen::Home && !self.split_active() {
                     // The bar moves up from where it stands unfolded: a
                     // page easing there for the keys gets there at once.
@@ -19,7 +26,13 @@ impl App {
                 } else {
                     self.open(s);
                 }
-                return self.arrive_at(s);
+                let mut fx = self.arrive_at(s);
+                // Reading the root solutions and modules is the runtime's
+                // to do, every time the page opens.
+                if s == Screen::Root {
+                    fx.push(Effect::ScanRoot);
+                }
+                return fx;
             }
             Action::OpenData => return self.open_data(),
             Action::Skip => {
@@ -40,11 +53,37 @@ impl App {
                     self.go_home();
                 }
             }
-            Action::Back | Action::CloseSearch => return self.back(now),
+            Action::Back | Action::CloseSearch => {
+                if matches!(self.screen(), Screen::Choose(_)) {
+                    self.state.queue_mode = false;
+                }
+                return self.back(now);
+            }
             Action::Theme { dark } => {
                 if self.state.dark != dark {
                     self.state.dark = dark;
                     self.refresh();
+                }
+            }
+            Action::Accent(k) => {
+                if let Some(&accent) = ACCENTS.get(k)
+                    && self.state.accent != accent
+                {
+                    self.state.accent = accent;
+                    self.refresh();
+                }
+            }
+            Action::GateKey(cap) => return self.gate_key(cap, now),
+            Action::GateSet => self.gate_set(),
+            Action::GateRemove => self.gate_remove(),
+            Action::RootScan => return vec![Effect::ScanRoot],
+            Action::RootToggle(k) => {
+                if let Some(Ok(status)) = &self.state.root
+                    && let Some(module) = status.modules.get(k)
+                {
+                    // A switch that is on turns the module off on the next
+                    // start, and one that is off turns it back on.
+                    return vec![Effect::ToggleRootModule { dir: module.dir.clone(), disable: module.enabled }];
                 }
             }
             // The switch moves at once; the runtime then tells how the WLAN
@@ -127,6 +166,38 @@ impl App {
             Action::Confirm(Confirm::FactoryReset) if self.reset_waits(now) => {}
             Action::Confirm(_) => self.say(l.pick(texts::toast::SLIDE_RIGHT), now),
             Action::Slider(_) | Action::Pattern => {}
+            Action::QueueAdd => {
+                let place = if self.state.data.storage_open() {
+                    Some(Place::Storage)
+                } else if matches!(self.state.usb_drive, Some(UsbDrive::Shown)) {
+                    Some(Place::UsbDrive)
+                } else {
+                    None
+                };
+                match place {
+                    Some(place) => {
+                        self.state.queue_mode = true;
+                        self.open(Screen::Choose(place));
+                    }
+                    None => {
+                        self.open(Screen::Decrypt);
+                    }
+                }
+            }
+            Action::QueueRemove(k) => {
+                if k < self.state.queue.len() {
+                    self.state.queue.remove(k);
+                    self.refresh();
+                }
+            }
+            Action::QueueClear => {
+                if !self.state.queue.is_empty() {
+                    self.state.queue.clear();
+                    self.state.queue_active = false;
+                    self.refresh();
+                }
+            }
+            Action::QueueStart => return self.queue_start(now),
             Action::Sideload => match self.state.install {
                 Install::Idle | Install::Finished { .. } => {
                     self.begin_install(Install::Starting, Source::Computer, None);
@@ -457,7 +528,12 @@ impl App {
                         self.state.folder_mut(screen).leave(scroll);
                         return vec![Effect::ReadPlace(place, path)];
                     }
-                    FileKind::File | FileKind::Link { folder: false, .. } => return self.install_file(place, path, entry.size, now),
+                    FileKind::File | FileKind::Link { folder: false, .. } => {
+                        if self.state.queue_mode {
+                            return self.queue_add(place, path, entry.size, now);
+                        }
+                        return self.install_file(place, path, entry.size, now);
+                    }
                     FileKind::Special => unreachable!("a place lists no special files"),
                 }
             }

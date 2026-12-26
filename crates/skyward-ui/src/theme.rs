@@ -50,6 +50,67 @@ pub struct Palette {
     pub shadow: Rgba,
 }
 
+/// An accent colour the pages can be drawn in, as OrangeFox's theme engine
+/// lets its colours be chosen. The light and dark inks are picked to read
+/// on the theme's own cards.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Accent {
+    #[default]
+    Skyward,
+    Fox,
+    Leaf,
+    Grape,
+    Rose,
+    Lagoon,
+}
+
+/// Every accent colour, in the order the Accent colour page lists them.
+pub const ACCENTS: [Accent; 6] = [Accent::Skyward, Accent::Fox, Accent::Leaf, Accent::Grape, Accent::Rose, Accent::Lagoon];
+
+impl Accent {
+    /// The name it is kept under in the settings file.
+    pub const fn key(self) -> &'static str {
+        match self {
+            Accent::Skyward => "skyward",
+            Accent::Fox => "fox",
+            Accent::Leaf => "leaf",
+            Accent::Grape => "grape",
+            Accent::Rose => "rose",
+            Accent::Lagoon => "lagoon",
+        }
+    }
+
+    /// The accent a settings file names; none for a name this version does
+    /// not know.
+    pub fn named(name: &str) -> Option<Accent> {
+        ACCENTS.into_iter().find(|accent| accent.key() == name)
+    }
+
+    /// Its ink over a light page, as `accent` is drawn there.
+    pub const fn light(self) -> Rgba {
+        match self {
+            Accent::Skyward => Rgba::rgb(74, 128, 247),
+            Accent::Fox => Rgba::rgb(255, 105, 0),
+            Accent::Leaf => Rgba::rgb(28, 160, 74),
+            Accent::Grape => Rgba::rgb(119, 103, 249),
+            Accent::Rose => Rgba::rgb(225, 58, 116),
+            Accent::Lagoon => Rgba::rgb(0, 150, 166),
+        }
+    }
+
+    /// Its ink over a dark page, a step brighter for the same contrast.
+    pub const fn dark(self) -> Rgba {
+        match self {
+            Accent::Skyward => Rgba::rgb(84, 136, 248),
+            Accent::Fox => Rgba::rgb(255, 122, 26),
+            Accent::Leaf => Rgba::rgb(52, 199, 110),
+            Accent::Grape => Rgba::rgb(157, 143, 255),
+            Accent::Rose => Rgba::rgb(255, 105, 150),
+            Accent::Lagoon => Rgba::rgb(38, 198, 218),
+        }
+    }
+}
+
 /// The status bar battery's inks, partly see-through as the stock status
 /// bar's are, so they sit on whatever page is under them.
 #[derive(Clone, Copy)]
@@ -183,6 +244,15 @@ impl Theme {
 
     pub fn dark(w: u32, h: u32, px_per_dp: f32) -> Self {
         Theme { pal: DARK, hero: DARK_HERO, m: metrics(w, h, px_per_dp), dark: true }
+    }
+
+    /// This theme in another accent colour: the accent ink and the soft
+    /// badge behind a count or a tag follow it, everything else stays.
+    pub fn with_accent(mut self, accent: Accent) -> Self {
+        let ink = if self.dark { accent.dark() } else { accent.light() };
+        self.pal.accent = ink;
+        self.pal.badge = over(ink.with_alpha(if self.dark { 38 } else { 30 }), self.pal.card);
+        self
     }
 
     /// This theme with every card as it shows behind a row held down.

@@ -10,6 +10,7 @@ use crate::files::{self, FileType};
 use crate::fling::{Fling, Tracker};
 use crate::fmt;
 use crate::focus::{self, Group, Spot, Stop};
+use crate::gate::Gate;
 use crate::font::Fonts;
 use crate::geom::Rect;
 use crate::glow::{self, GlowClock};
@@ -22,7 +23,7 @@ use crate::search;
 use crate::settings::Settings;
 use crate::term::{self, Term, TermKey};
 use crate::texts;
-use crate::theme::Theme;
+use crate::theme::{Accent, ACCENTS, Theme};
 use crate::widgets::{self, Bar, Bolt, Cap, Layer, WlanMark};
 use skyward_info::DeviceInfo;
 use skyward_install::{Candidate as FlashCandidate, Event, ImageKind, Outcome, Place as FlashPlace, Reflash, Refusal, Stage, Target as FlashTarget};
@@ -46,6 +47,7 @@ mod editing;
 mod entry;
 mod filesystem;
 mod frame;
+mod gate;
 mod input;
 mod install;
 mod keys;
@@ -56,6 +58,7 @@ mod power;
 mod prefs;
 mod reboot;
 mod relabel;
+mod root;
 mod scroll;
 mod skyward;
 mod state;
@@ -87,6 +90,7 @@ pub use systems::*;
 pub use terminal::*;
 pub use update::*;
 pub use wipe::*;
+pub use root::module_from_prop;
 pub use wlan::*;
 
 /// The pages of the recovery.
@@ -95,6 +99,18 @@ pub enum Screen {
     Decrypt,
     Home,
     Settings,
+    /// The accent colour the pages are drawn in.
+    Accent,
+    /// The recovery lock's settings: whether it is on, and the way to set,
+    /// change or turn it off.
+    GateSetup,
+    /// The PIN page of the recovery lock: unlocking at start, or setting,
+    /// changing or turning the lock off.
+    GatePin,
+    /// The recovery lock at start, before the pages behind it show.
+    Lock,
+    /// Root solutions found on the phone and the modules they load.
+    Root,
     Reboot,
     Wipe,
     /// A factory reset: what it leaves of internal storage, what it erases
@@ -274,6 +290,20 @@ pub enum Action {
     OpenData,
     Back,
     Theme { dark: bool },
+    /// Draw the pages in this accent colour, by its place in [`ACCENTS`].
+    Accent(usize),
+    /// Type, erase or confirm on the recovery lock's PIN page.
+    GateKey(Cap),
+    /// Set a PIN for the recovery lock, or begin changing the one it has.
+    GateSet,
+    /// Turn the recovery lock off, once its PIN is given.
+    GateRemove,
+    /// Read the root solutions and modules afresh.
+    RootScan,
+    /// Write or remove the `disable` file of the root module at this place
+    /// in the list the Root page shows, so that it does not load on the
+    /// next start.
+    RootToggle(usize),
     Toggle(Switch),
     RebootTarget(usize),
     /// Choose or leave out what the wipe page erases.
@@ -290,6 +320,15 @@ pub enum Action {
     Pattern,
     /// Start receiving a package over USB.
     Sideload,
+    /// Add another package to the flash queue from the place its files are
+    /// chosen in.
+    QueueAdd,
+    /// Take the package at this place in the queue out of it.
+    QueueRemove(usize),
+    /// Empty the flash queue.
+    QueueClear,
+    /// Start flashing the packages queued, one after another.
+    QueueStart,
     /// Send the image to one of the partitions it fits.
     FlashPartition(usize),
     /// Send the image to these slots.
@@ -710,6 +749,10 @@ pub enum Effect {
     /// Merge the update that waits in the slot the phone runs from,
     /// telling how it goes with [`App::set_update`].
     Merge,
+    /// Read the root solutions and their modules.
+    ScanRoot,
+    /// Write or remove the `disable` file of a module.
+    ToggleRootModule { dir: String, disable: bool },
 }
 
 enum Drag {
@@ -1589,6 +1632,7 @@ impl App {
         } else {
             Theme::light(w, self.h, self.px_per_dp)
         }
+        .with_accent(self.state.accent)
     }
 
     pub fn screen(&self) -> Screen {

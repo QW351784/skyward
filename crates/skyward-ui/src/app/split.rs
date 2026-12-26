@@ -32,18 +32,22 @@ pub(super) fn sidebar_section(screen: Screen, of_restore: bool) -> Option<Screen
         | Screen::DeleteEntries
         | Screen::Terminal
         | Screen::Relabel
+        | Screen::Root
         | Screen::Filesystems
         | Screen::Filesystem
         | Screen::PartWork
         | Screen::Logs => Some(Screen::Advanced),
         Screen::Settings
+        | Screen::Accent
+        | Screen::GateSetup
+        | Screen::GatePin
         | Screen::ScreenOff
         | Screen::Language
         | Screen::TimeZone
         | Screen::TimeZones(_)
         | Screen::SkywardUpdate => Some(Screen::Settings),
         Screen::Reboot => Some(Screen::Reboot),
-        Screen::Home | Screen::Search | Screen::Fastboot | Screen::CantStart | Screen::Unhandled => None,
+        Screen::Lock | Screen::Home | Screen::Search | Screen::Fastboot | Screen::CantStart | Screen::Unhandled => None,
     }
 }
 
@@ -252,6 +256,7 @@ impl App {
         } else {
             Theme::light(sw, self.h, self.px_per_dp)
         }
+        .with_accent(self.state.accent)
     }
 
     /// Theme formatted for the full display width (status bar, toast, charging).
@@ -261,6 +266,7 @@ impl App {
         } else {
             Theme::light(self.w, self.h, self.px_per_dp)
         }
+        .with_accent(self.state.accent)
     }
 
     /// Which home sidebar item corresponds to the currently active detail tree.

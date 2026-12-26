@@ -6,6 +6,8 @@
 //! name, so a later version that lists them otherwise reads them the same.
 
 use crate::app::{Place, State, SystemZone, SCREEN_OFF, TIME_ZONES};
+use crate::gate::Gate;
+use crate::theme::Accent;
 use crate::Lang;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
@@ -37,6 +39,13 @@ pub struct Settings {
     /// names none, as fastboot's does.
     pub spoken: Option<String>,
     pub dark: bool,
+    /// The accent colour the pages are drawn in, by the name [`Accent::key`]
+    /// gives it.
+    pub accent: String,
+    /// The PIN the pages are held behind at start, as a salted hash; none
+    /// where they open straight away.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lock: Option<Gate>,
     /// The screen's brightness, as a share of the panel's normal maximum:
     /// the light itself, wherever the slider's scale has it.
     pub brightness: f32,
@@ -134,6 +143,8 @@ impl Settings {
             language: state.language_chosen.then(|| state.lang.tag().to_string()),
             spoken: Some(state.lang.tag().to_string()),
             dark: state.dark,
+            accent: state.accent.key().to_string(),
+            lock: state.lock.clone(),
             brightness: state.brightness,
             screen_off: SCREEN_OFF[state.screen_off].map_or(0, |ms| ms / 1000),
             follow_system_time_zone: state.follow_system_zone,
@@ -188,6 +199,10 @@ impl Settings {
             state.language_chosen = true;
         }
         state.dark = self.dark;
+        if let Some(accent) = Accent::named(&self.accent) {
+            state.accent = accent;
+        }
+        state.lock = self.lock.clone().filter(|gate| !gate.salt.is_empty() && !gate.hash.is_empty());
         if (0.0..=1.0).contains(&self.brightness) {
             state.brightness = self.brightness;
         }

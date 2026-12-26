@@ -16,6 +16,76 @@ pub enum Missing {
     Details,
 }
 
+/// Where the recovery lock's PIN page stands.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum GateMode {
+    /// Unlocking the pages at start.
+    #[default]
+    Unlock,
+    /// Setting a new PIN: its first entry.
+    New,
+    /// Entering the new PIN a second time to confirm it.
+    Confirm,
+    /// Checking the current PIN before changing it.
+    VerifyChange,
+    /// Checking the current PIN before turning the lock off.
+    VerifyOff,
+}
+
+/// Why the last PIN entry was turned down.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GateError {
+    /// Not the PIN the lock was made with.
+    Wrong,
+    /// The two entries of a new PIN differed.
+    Mismatch,
+    /// Fewer than four digits.
+    Short,
+}
+
+/// What the recovery lock's PIN page holds: what was typed, the first
+/// entry of a new PIN waiting to be confirmed, and why the last entry was
+/// turned down.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct GateInput {
+    pub mode: GateMode,
+    pub code: String,
+    pub first: String,
+    pub error: Option<GateError>,
+}
+
+/// One module of a root solution: Magisk, KernelSU or APatch keep them
+/// under `/data/adb/modules`, each in a folder of its own.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RootModule {
+    pub dir: String,
+    pub name: String,
+    pub version: String,
+    pub author: String,
+    /// Whether it loads on the next start: a module with a `disable` file
+    /// in its folder does not.
+    pub enabled: bool,
+}
+
+/// What was found of the root solutions on the phone and the modules they
+/// load.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RootStatus {
+    pub magisk: bool,
+    pub kernelsu: bool,
+    pub apatch: bool,
+    pub modules: Vec<RootModule>,
+}
+
+/// Why the root solutions or their modules could not be read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RootError {
+    /// The data partition is not open, where they live.
+    Locked,
+    /// The filesystem said why, as it did.
+    Failed(String),
+}
+
 /// Choices the pages show and the user changes, and where installing
 /// stands.
 #[derive(Clone, Debug, PartialEq)]
@@ -26,6 +96,19 @@ pub struct State {
     /// start, where otherwise it is the one the system names.
     pub language_chosen: bool,
     pub dark: bool,
+    /// The accent colour the pages are drawn in.
+    pub accent: Accent,
+    /// The PIN the pages are held behind at start, as a salted hash; none
+    /// where they open straight away.
+    pub lock: Option<Gate>,
+    /// Whether the pages are held behind that PIN right now.
+    pub locked: bool,
+    /// Where the PIN page stands: unlocking at start, or setting, changing
+    /// or turning the lock off from the settings.
+    pub gate: GateInput,
+    /// What was last read of the root solutions and their modules; none
+    /// before the page first asks.
+    pub root: Option<Result<RootStatus, RootError>>,
     /// The screen's brightness, as a share of the panel's normal maximum.
     pub brightness: f32,
     /// How long the screen stays on with nothing touched, by its place in
@@ -87,6 +170,14 @@ pub struct State {
     pub source: Source,
     /// The name of the file being installed, when it is one on the phone.
     pub package_name: Option<String>,
+    /// Packages waiting to be flashed after the one under way, in the
+    /// order they were added: TWRP's flash queue, carried into Skyward.
+    pub queue: Vec<Queued>,
+    /// Whether a package chosen in a place goes into the queue rather than
+    /// being installed at once.
+    pub queue_mode: bool,
+    /// Whether the queue is being flashed through.
+    pub queue_active: bool,
     /// What the install script last run showed, its latest lines.
     pub script_output: Vec<String>,
     /// A zip's install script runs only if the zip was signed with one of
@@ -272,6 +363,11 @@ impl Default for State {
             lang: Lang::Hans,
             language_chosen: false,
             dark: false,
+            accent: Accent::Skyward,
+            lock: None,
+            locked: false,
+            gate: GateInput::default(),
+            root: None,
             brightness: START_BRIGHTNESS,
             // Two minutes.
             screen_off: 3,
@@ -299,6 +395,9 @@ impl Default for State {
             install: Install::Idle,
             source: Source::Computer,
             package_name: None,
+            queue: Vec::new(),
+            queue_mode: false,
+            queue_active: false,
             script_output: Vec::new(),
             check_signature: false,
             recovery_partitions: false,
@@ -454,7 +553,7 @@ impl State {
         self.held
             .iter()
             .filter_map(|action| match action {
-                Action::Type(cap) => Some(*cap),
+                Action::Type(cap) | Action::GateKey(cap) => Some(*cap),
                 _ => None,
             })
             .collect()

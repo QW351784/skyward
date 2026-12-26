@@ -23,6 +23,16 @@ pub enum Source {
     Rescue,
 }
 
+/// A package waiting in the flash queue: where it lies, its full path
+/// there, and the name and size it is shown by.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Queued {
+    pub place: Place,
+    pub path: String,
+    pub name: String,
+    pub size: u64,
+}
+
 /// What the system asked of the recovery before it started, as the pages
 /// that answer it show it.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -320,6 +330,66 @@ impl App {
         if self.screen() == Screen::Installing {
             self.refresh();
         }
+    }
+
+    /// Put the file `path` of `size` bytes in `place` at the end of the
+    /// flash queue, saying so; nothing is installed yet.
+    pub(super) fn queue_add(&mut self, place: Place, path: String, size: u64, now: u64) -> Vec<Effect> {
+        let name = file_name(&path).unwrap_or_else(|| path.clone());
+        self.state.queue.push(Queued { place, path, name, size });
+        self.refresh();
+        self.say(self.state.lang.pick(texts::queue::ADDED), now);
+        Vec::new()
+    }
+
+    /// Start flashing the packages queued, from the first; one package is
+    /// installed at a time and the next starts when the one before it is
+    /// done. An install already under way keeps the queue waiting.
+    pub(super) fn queue_start(&mut self, now: u64) -> Vec<Effect> {
+        if !matches!(self.state.install, Install::Idle | Install::Finished { .. }) {
+            self.say(self.state.lang.pick(INSTALL_UNFINISHED), now);
+            return Vec::new();
+        }
+        let Some(item) = self.state.queue.first().cloned() else { return Vec::new() };
+        self.state.queue.remove(0);
+        self.state.queue_active = true;
+        self.begin_install(Install::Checking { size: item.size, stage: None }, Source::File(item.place), Some(item.name.clone()));
+        self.open(Screen::Installing);
+        vec![Effect::InstallFile(item.place, item.path)]
+    }
+
+    /// The package queued after the one that just finished, started in
+    /// its place, where the flash queue is under way and that package went
+    /// in; none where it failed, was refused or was let go, which stops
+    /// the queue and leaves what is left in it for another try.
+    pub fn continue_queue(&mut self, now: u64) -> Option<Effect> {
+        if !self.state.queue_active {
+            return None;
+        }
+        let done = matches!(
+            self.state.install,
+            Install::Finished {
+                outcome: Outcome::Installed { .. } | Outcome::Flashed { .. } | Outcome::Ran { .. } | Outcome::SystemInstalled { .. },
+                ..
+            }
+        );
+        if !done {
+            self.state.queue_active = false;
+            self.refresh();
+            return None;
+        }
+        let Some(item) = self.state.queue.first().cloned() else {
+            self.state.queue_active = false;
+            self.refresh();
+            return None;
+        };
+        self.state.queue.remove(0);
+        self.begin_install(Install::Checking { size: item.size, stage: None }, Source::File(item.place), Some(item.name.clone()));
+        if self.screen() != Screen::Installing {
+            self.open(Screen::Installing);
+        }
+        let _ = now;
+        Some(Effect::InstallFile(item.place, item.path))
     }
 
     /// Install the file of `size` bytes at `path` in `place`, its page
@@ -831,5 +901,49 @@ mod tests {
         app.frame(&f, &i);
         assert_eq!(app.key(Key::Back, 12000), vec![Effect::Cancel], "leaving ends rescue");
         assert_eq!(app.state.install, Install::Ending);
+    }
+}
+
+#[cfg(test)]
+mod fusion_queue_tests {
+    use super::*;
+    use crate::app::testing::*;
+
+    #[test]
+    fn a_flash_queue_runs_one_package_after_another_and_stops_when_one_is_let_go() {
+        let (f, i) = (fonts(), info());
+        let mut app = opened(Screen::Install, &f, &i);
+        app.state.data = Data::Open;
+        app.queue_add(Place::Storage, "/sdcard/a.zip".into(), 10, 0);
+        app.queue_add(Place::Storage, "/sdcard/b.zip".into(), 20, 0);
+        assert_eq!(app.state.queue.len(), 2);
+        let first = app.queue_start(0);
+        assert!(matches!(first.as_slice(), [Effect::InstallFile(Place::Storage, path)] if path == "/sdcard/a.zip"));
+        assert_eq!(app.screen(), Screen::Installing);
+        assert!(app.state.queue_active);
+        app.install(Event::Finished(Outcome::Ran { wipe_cache: false }), 100);
+        let next = app.continue_queue(200).expect("the next package starts by itself");
+        assert!(matches!(next, Effect::InstallFile(Place::Storage, ref path) if path == "/sdcard/b.zip"));
+        assert!(app.state.queue.is_empty());
+        assert!(app.state.queue_active, "the last package is still under way");
+        // Something else stops the queue, and nothing starts by itself.
+        app.install(Event::Finished(Outcome::Cancelled), 300);
+        assert!(app.continue_queue(400).is_none());
+        assert!(!app.state.queue_active);
+    }
+
+    #[test]
+    fn a_failed_package_stops_the_queue_and_leaves_the_rest_queued() {
+        let (f, i) = (fonts(), info());
+        let mut app = opened(Screen::Install, &f, &i);
+        app.state.data = Data::Open;
+        app.queue_add(Place::Storage, "/sdcard/a.zip".into(), 10, 0);
+        app.queue_add(Place::Storage, "/sdcard/b.zip".into(), 20, 0);
+        app.queue_start(0);
+        app.install(Event::Finished(Outcome::Refused(Refusal::Unknown)), 100);
+        assert!(app.continue_queue(200).is_none());
+        assert!(!app.state.queue_active);
+        assert_eq!(app.state.queue.len(), 1, "the package that did not go waits for another try");
+        assert_eq!(app.state.queue[0].name, "b.zip");
     }
 }
