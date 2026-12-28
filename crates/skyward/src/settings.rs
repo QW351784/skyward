@@ -100,31 +100,55 @@ fn read_networks_file() -> Result<Kept<SavedNetworks>> {
 /// over it, with /metadata writable only meanwhile.
 pub fn write(settings: &Settings) -> Result<()> {
     let file = settings_file();
-    write_whole(&file, &settings.text(), None)
+    write_whole(&file, settings.text().as_bytes(), None)
 }
 
 /// Write `networks` whole, as the settings are written, into a file no one
 /// but root reads.
 pub fn write_networks(networks: &SavedNetworks) -> Result<()> {
     let file = networks_file();
-    write_whole(&file, &networks.text(), Some(NETWORKS_MODE))
+    write_whole(&file, networks.text().as_bytes(), Some(NETWORKS_MODE))
 }
 
-fn write_whole(file: &str, text: &str, mode: Option<u32>) -> Result<()> {
+/// The rollback record of super's partition tables, kept beside the
+/// settings on the same storage partition.
+fn super_metadata_file() -> String {
+    format!("{}/skyward/super-metadata.img", storage().1)
+}
+
+/// Read the super partition table backup, or nothing where none was made.
+pub fn read_super_metadata() -> Result<Option<Vec<u8>>> {
+    with_metadata(|| {
+        let file = super_metadata_file();
+        match fs::read(&file) {
+            Ok(data) => Ok(Some(data)),
+            Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e).with_context(|| format!("read {file}")),
+        }
+    })
+}
+
+/// Write the super partition table backup whole, as the settings are
+/// written: into a file beside it, flushed, then moved over it.
+pub fn write_super_metadata(data: &[u8]) -> Result<()> {
+    write_whole(&super_metadata_file(), data, None)
+}
+
+fn write_whole(file: &str, data: &[u8], mode: Option<u32>) -> Result<()> {
     with_metadata(|| {
         let root = Path::new(storage().1);
         mount::remount_writable(root, true)?;
-        let wrote = write_file(file, text, mode);
+        let wrote = write_file(file, data, mode);
         let back = mount::remount_writable(root, false);
         wrote?;
         back
     })
 }
 
-/// Write `text` into a file beside `file`, then move it over `file`. With a
+/// Write `data` into a file beside `file`, then move it over `file`. With a
 /// `mode`, the file is made anew with it, so that what an earlier write
 /// left behind lends it no other.
-fn write_file(file: &str, text: &str, mode: Option<u32>) -> Result<()> {
+fn write_file(file: &str, data: &[u8], mode: Option<u32>) -> Result<()> {
     let writing = format!("{file}.new");
     let folder = Path::new(file).parent().context("the settings file is in a folder")?;
     fs::create_dir_all(folder).with_context(|| format!("make {}", folder.display()))?;
@@ -138,7 +162,7 @@ fn write_file(file: &str, text: &str, mode: Option<u32>) -> Result<()> {
             OpenOptions::new().write(true).create_new(true).mode(mode).open(&writing).with_context(|| format!("make {writing}"))?
         }
     };
-    made.write_all(text.as_bytes()).with_context(|| format!("write {writing}"))?;
+    made.write_all(data).with_context(|| format!("write {writing}"))?;
     made.sync_all().with_context(|| format!("write {writing}"))?;
     fs::rename(&writing, file).with_context(|| format!("move {writing} over {file}"))?;
     File::open(folder).and_then(|folder| folder.sync_all()).with_context(|| format!("write {}", folder.display()))

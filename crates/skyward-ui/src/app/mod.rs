@@ -299,6 +299,8 @@ pub enum Confirm {
     /// Grow the logical partition the super partition page shows to the
     /// largest size it can hold.
     SuperResize,
+    /// Write the backed up super partition table back over the metadata.
+    SuperRestore,
     /// Run the maintenance tool the tool page shows.
     Tool,
     /// Back up the partition the partition image page shows as a raw image
@@ -342,6 +344,9 @@ pub enum Action {
     AvbEnableAll,
     /// Read the logical partitions of super afresh.
     SuperRefresh,
+    /// Save the geometry and every slot's metadata of super as a rollback
+    /// record on the recovery's storage.
+    SuperBackup,
     /// Open the page of the logical partition at this place in the list.
     OpenSuper(usize),
     /// Open the page of this maintenance tool.
@@ -825,6 +830,12 @@ pub enum Effect {
     ReadSuper,
     /// Grow this logical partition of super to the most it can hold.
     GrowSuper { name: String },
+    /// Save super's geometry and every slot's metadata to the recovery's
+    /// storage, telling how it went with [`App::super_backed_up`].
+    BackupSuper,
+    /// Write the saved super partition table back, telling how it went
+    /// with [`App::super_restored`].
+    RestoreSuper,
     /// Run this maintenance tool, which deletes files under /data/system.
     RunTool { tool: Tool },
     /// Read the physical partitions under /dev/block/by-name.

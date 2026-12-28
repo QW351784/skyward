@@ -91,6 +91,7 @@ impl App {
             Action::AvbDisableAll => return self.avb_all(false, now),
             Action::AvbEnableAll => return self.avb_all(true, now),
             Action::SuperRefresh => return vec![Effect::ReadSuper],
+            Action::SuperBackup => return vec![Effect::BackupSuper],
             Action::OpenSuper(k) => {
                 self.state.super_chosen = k;
                 self.open(Screen::SuperPartition);
@@ -1125,6 +1126,7 @@ impl App {
                 }
             }
             Confirm::SuperResize => fx.extend(self.super_grow(now)),
+            Confirm::SuperRestore => fx.push(Effect::RestoreSuper),
             Confirm::Tool => fx.extend(self.tool_run(now)),
             Confirm::BackupPart => fx.extend(self.part_backup(now)),
         }

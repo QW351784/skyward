@@ -589,6 +589,7 @@ merge = "Zum Mergen schieben"
 fix = "Zum Reparieren schieben"
 switch_and_reboot = "Zum Wechseln und Neustarten schieben"
 remove = "Zum Entfernen schieben"
+restore_super = "Zum Wiederherstellen der Tabelle schieben"
 
 resize_super = "Zum Erweitern schieben"
 clear_lockscreen = "Zum Löschen des Sperrbildschirms schieben"
@@ -1698,6 +1699,12 @@ after = "Nach einem Neustart nutzt Android die neue Größe. Nichts wird formati
 partial = "Partition erweitert, aber das Dateisystem wurde nicht erweitert:"
 no_room = "Für diese Partition ist kein Platz zum Erweitern mehr frei."
 done = "Partition und Dateisystem erweitert."
+backup_table = "super-Partitionstabelle sichern"
+backup_table_sub = "Geometrie und Metadaten aller Slots im Recovery-Speicher ablegen"
+backup_done = "super-Partitionstabelle gesichert."
+restore_table_sub = "Die gesicherte super-Partitionstabelle wiederherstellen. Wirkt nach einem Neustart."
+restore_done = "super-Partitionstabelle wiederhergestellt. Zum Anwenden neu starten."
+table_note = "Nur die Partitionstabelle wird gesichert, nicht die Daten der Partitionen. Die Wiederherstellung wird bei einem ausstehenden Update-Snapshot abgelehnt."
 
 [tools]
 lockscreen = "Sperrbildschirm löschen"

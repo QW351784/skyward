@@ -674,6 +674,7 @@ merge = "Slide to merge"
 fix = "Slide to fix"
 switch_and_reboot = "Slide to switch and reboot"
 remove = "Slide to remove"
+restore_super = "Slide to restore the partition table"
 
 # What pages are called, both on the rows that open them and in their own
 # titles.
@@ -1942,6 +1943,12 @@ after = "Reboot to make the new size available to Android. Nothing is formatted 
 partial = "Partition expanded, but the filesystem was not grown:"
 no_room = "No room is left to expand this partition."
 done = "Partition and filesystem expanded."
+backup_table = "Back up super partition table"
+backup_table_sub = "Save the geometry and metadata of every slot to recovery storage"
+backup_done = "Super partition table backed up."
+restore_table_sub = "Restore the saved super partition table. Takes effect after a reboot."
+restore_done = "Super partition table restored. Reboot to apply."
+table_note = "Only the partition table is saved, not any partition's data. Restoring is refused while an update snapshot is outstanding."
 
 [tools]
 lockscreen = "Clear lock screen"

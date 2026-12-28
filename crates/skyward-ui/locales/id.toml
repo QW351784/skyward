@@ -584,6 +584,7 @@ merge = "Geser untuk gabungkan"
 fix = "Geser untuk perbaiki"
 switch_and_reboot = "Geser untuk beralih dan mulai ulang"
 remove = "Geser untuk hapus"
+restore_super = "Geser untuk memulihkan tabel"
 
 resize_super = "Geser untuk memperluas"
 clear_lockscreen = "Geser untuk menghapus kunci layar"
@@ -1684,6 +1685,12 @@ after = "Reboot agar Android memakai ukuran baru. Tidak ada yang diformat atau d
 partial = "Partisi diperluas, tetapi sistem berkas tidak diperbesar:"
 no_room = "Tidak ada ruang tersisa untuk memperluas partisi ini."
 done = "Partisi dan sistem berkas diperluas."
+backup_table = "Cadangkan tabel partisi super"
+backup_table_sub = "Simpan geometri dan metadata setiap slot ke penyimpanan recovery"
+backup_done = "Tabel partisi super dicadangkan."
+restore_table_sub = "Pulihkan tabel partisi super yang tersimpan. Berlaku setelah reboot."
+restore_done = "Tabel partisi super dipulihkan. Reboot untuk menerapkan."
+table_note = "Hanya tabel partisi yang disimpan, bukan data partisi. Pemulihan ditolak bila ada snapshot pembaruan yang tertunda."
 
 [tools]
 lockscreen = "Hapus kunci layar"

@@ -35,6 +35,28 @@ impl App {
         self.refresh();
     }
 
+    /// The super partition table has been saved to the recovery's storage,
+    /// or it has not and why.
+    pub fn super_backed_up(&mut self, outcome: Result<(), String>, now: u64) {
+        let l = self.state.lang;
+        match outcome {
+            Ok(()) => self.say(l.pick(texts::superpart::BACKUP_DONE), now),
+            Err(why) => self.say(&why, now),
+        }
+        self.refresh();
+    }
+
+    /// A saved super partition table has been written back, or it has not
+    /// and why.
+    pub fn super_restored(&mut self, outcome: Result<(), String>, now: u64) {
+        let l = self.state.lang;
+        match outcome {
+            Ok(()) => self.say(l.pick(texts::superpart::RESTORE_DONE), now),
+            Err(why) => self.say(&why, now),
+        }
+        self.refresh();
+    }
+
     /// The logical partition the page of one shows.
     pub(super) fn super_chosen(&self) -> Option<&SuperPartition> {
         self.state.super_partitions.as_ref()?.as_ref().ok()?.partitions.get(self.state.super_chosen)
@@ -78,6 +100,22 @@ mod tests {
         assert_eq!(app.screen(), Screen::SuperPartition);
         assert_eq!(app.state.super_chosen, 0);
         assert_eq!(swipe(&mut app, &f, &i, Confirm::SuperResize), vec![Effect::GrowSuper { name: "system_b".into() }]);
+    }
+
+    #[test]
+    fn the_super_page_backs_up_the_table_and_slides_to_restore_it() {
+        let (f, i) = (fonts(), info());
+        let mut app = App::new(Screen::SuperPartitions, W, H, PPD);
+        app.super_read(Ok(space()));
+        assert_eq!(tap(&mut app, &f, &i, Action::SuperBackup), vec![Effect::BackupSuper]);
+        assert!(app.frame(&f, &i).hits.iter().any(|h| h.action == Action::Confirm(Confirm::SuperRestore)));
+        assert_eq!(swipe(&mut app, &f, &i, Confirm::SuperRestore), vec![Effect::RestoreSuper]);
+        app.super_backed_up(Ok(()), 100);
+        assert_eq!(toast(&app), Some("super 分区表已备份。"));
+        app.super_restored(Ok(()), 100);
+        assert_eq!(toast(&app), Some("super 分区表已恢复，重启后生效。"));
+        app.super_restored(Err("还没有备份过 super 分区表".into()), 100);
+        assert_eq!(toast(&app), Some("还没有备份过 super 分区表"));
     }
 
     #[test]

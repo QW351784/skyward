@@ -584,6 +584,7 @@ merge = "滑動以合併"
 fix = "滑動以修復"
 switch_and_reboot = "滑動以切換並重新啟動"
 remove = "滑動以刪除"
+restore_super = "滑動以還原分區表"
 
 resize_super = "滑動擴容"
 clear_lockscreen = "滑動清除鎖屏"
@@ -1684,6 +1685,12 @@ after = "重新啟動後 Android 即可使用新容量；不會格式化或搬�
 partial = "分區已擴容，但檔案系統未能擴容："
 no_room = "這個分區已經沒有可擴容的空間。"
 done = "分區和檔案系統已擴容。"
+backup_table = "備份 super 分區表"
+backup_table_sub = "將各槽位的幾何資訊與中繼資料存到 recovery 儲存空間"
+backup_done = "super 分區表已備份。"
+restore_table_sub = "還原已儲存的 super 分區表；重新開機後生效。"
+restore_done = "super 分區表已還原，重新開機後生效。"
+table_note = "只儲存分區表，不儲存任何分區中的資料；有未合併的更新快照時會拒絕還原。"
 
 [tools]
 lockscreen = "清除鎖屏密碼"

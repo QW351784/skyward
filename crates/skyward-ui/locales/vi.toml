@@ -589,6 +589,7 @@ merge = "Trượt để hợp nhất"
 fix = "Trượt để sửa"
 switch_and_reboot = "Trượt để chuyển và khởi động lại"
 remove = "Trượt để gỡ"
+restore_super = "Trượt để khôi phục bảng"
 
 resize_super = "Trượt để mở rộng"
 clear_lockscreen = "Trượt để xóa khóa màn hình"
@@ -1698,6 +1699,12 @@ after = "Khởi động lại để Android dùng dung lượng mới. Không đ
 partial = "Đã mở rộng phân vùng, nhưng hệ thống tệp không được mở rộng:"
 no_room = "Không còn dung lượng trống để mở rộng phân vùng này."
 done = "Đã mở rộng phân vùng và hệ thống tệp."
+backup_table = "Sao lưu bảng phân vùng super"
+backup_table_sub = "Lưu hình học và siêu dữ liệu của mọi slot vào bộ nhớ recovery"
+backup_done = "Đã sao lưu bảng phân vùng super."
+restore_table_sub = "Khôi phục bảng phân vùng super đã lưu. Có hiệu lực sau khi khởi động lại."
+restore_done = "Đã khôi phục bảng phân vùng super. Khởi động lại để áp dụng."
+table_note = "Chỉ lưu bảng phân vùng, không lưu dữ liệu của phân vùng nào. Từ chối khôi phục khi có ảnh chụp cập nhật đang chờ."
 
 [tools]
 lockscreen = "Xóa khóa màn hình"

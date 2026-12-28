@@ -341,3 +341,34 @@ fn growing_a_partition_writes_only_its_slot_and_stops_at_its_room() {
     assert!(format!("{again:#}").contains("no room to grow"), "{again:#}");
     assert!(read(&path, 1).is_err(), "the temporary super is gone");
 }
+
+#[test]
+fn backup_region_keeps_the_geometry_and_every_slot_and_restores_them() {
+    let path = damaged("region", &[]);
+    let saved = skyward_lp::backup_region(&path).unwrap();
+    assert_eq!(saved.len(), 405_504, "geometry, its backup and three slots with their backups");
+    assert_eq!(saved, std::fs::read(fixture()).unwrap());
+    let before: Vec<_> = (0..3).map(|slot| read(&path, slot).unwrap()).collect();
+    std::fs::write(&path, vec![0u8; saved.len()]).unwrap();
+    skyward_lp::restore_region(&path, &saved).unwrap();
+    let after: Vec<_> = (0..3).map(|slot| read(&path, slot).unwrap()).collect();
+    let restored = std::fs::read(&path).unwrap();
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(after, before);
+    assert_eq!(restored, saved, "everything before the partitions is written back byte for byte");
+}
+
+#[test]
+fn restore_region_refuses_a_backup_with_damaged_metadata() {
+    let path = damaged("region-damaged", &[]);
+    let mut bad = skyward_lp::backup_region(&path).unwrap();
+    bad[PRIMARY_SLOT_1 + 300] ^= 0xff;
+    bad[PRIMARY_SLOT_1 + 65_536 * 3 + 300] ^= 0xff;
+    let before = std::fs::read(&path).unwrap();
+    let err = skyward_lp::restore_region(&path, &bad).unwrap_err();
+    assert!(format!("{err:#}").contains("slot 1"), "{err:#}");
+    assert_eq!(std::fs::read(&path).unwrap(), before);
+    let short = &bad[..4096];
+    assert!(skyward_lp::restore_region(&path, short).is_err());
+    std::fs::remove_file(&path).unwrap();
+}

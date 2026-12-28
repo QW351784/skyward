@@ -589,6 +589,7 @@ merge = "Birleştirmek için kaydırın"
 fix = "Düzeltmek için kaydırın"
 switch_and_reboot = "Geçip yeniden başlatmak için kaydırın"
 remove = "Kaldırmak için kaydırın"
+restore_super = "Tabloyu geri yüklemek için kaydırın"
 
 resize_super = "Genişletmek için kaydırın"
 clear_lockscreen = "Kilit ekranını temizlemek için kaydırın"
@@ -1698,6 +1699,12 @@ after = "Android’in yeni boyutu kullanması için yeniden başlatın. Hiçbir 
 partial = "Bölüm genişletildi, ancak dosya sistemi büyütülemedi:"
 no_room = "Bu bölümü genişletmek için boş alan kalmadı."
 done = "Bölüm ve dosya sistemi genişletildi."
+backup_table = "super bölüm tablosunu yedekle"
+backup_table_sub = "Her slotun geometrisini ve üst verisini recovery deposuna kaydet"
+backup_done = "super bölüm tablosu yedeklendi."
+restore_table_sub = "Kayıtlı super bölüm tablosunu geri yükle. Yeniden başlatmadan sonra etkin olur."
+restore_done = "super bölüm tablosu geri yüklendi. Uygulamak için yeniden başlatın."
+table_note = "Yalnızca bölüm tablosu kaydedilir, bölüm verileri değil. Bekleyen bir güncelleme anlık görüntüsü varsa geri yükleme reddedilir."
 
 [tools]
 lockscreen = "Kilit ekranını temizle"

@@ -914,6 +914,7 @@ fn read_super_space() -> Result<SuperSpace> {
 /// and says why the whole growth is only partial.
 fn grow_super(name: &str) -> Result<SuperGrown> {
     let slot = super_slot();
+    backup_super_table().with_context(|| format!("back up super's partition table before growing {name}"))?;
     let (growing, md, _) = skyward_vab::grow_partition(slot, name).with_context(|| format!("grow {name} in super"))?;
     let device = growing.device().to_path_buf();
     let resized = (|| -> Result<String> {
@@ -930,6 +931,28 @@ fn grow_super(name: &str) -> Result<SuperGrown> {
             Err(e) => Ok(SuperGrown::Partial { space, why: format!("{e:#}") }),
         },
     }
+}
+
+/// Save super's geometry and every slot's metadata to the recovery's own
+/// storage: the rollback record for expanding or reshaping its table.
+fn backup_super_table() -> Result<()> {
+    let super_dev = skyward_vab::super_device_path();
+    let data = skyward_lp::backup_region(&super_dev)?;
+    settings::write_super_metadata(&data)
+}
+
+/// Put the saved geometry and every slot's metadata back at the start of
+/// super. Refused while an A/B update snapshot is outstanding, when the
+/// partition table and the mapped devices disagree.
+fn restore_super_table() -> Result<()> {
+    let data = settings::read_super_metadata()?.context("还没有备份过 super 分区表")?;
+    if skyward_vab::current_slot()?.is_some() {
+        let state = skyward_vab::snapshot_state()?;
+        ensure!(state == skyward_vab::SnapshotState::None, "还有未合并的更新快照（{state:?}），无法恢复分区表");
+    }
+    let super_dev = skyward_vab::super_device_path();
+    skyward_block::guard::check(&super_dev).context("super 分区表的保护检查未通过")?;
+    skyward_lp::restore_region(&super_dev, &data)
 }
 
 /// Run a maintenance tool: clearing the lock screen's credentials and
@@ -3697,6 +3720,24 @@ impl Pages<'_> {
                     false => Err("an installer is running".into()),
                 };
                 self.app.super_grown(outcome, now);
+            }
+            Effect::BackupSuper => {
+                let outcome = match self.installer.is_none() {
+                    true => backup_super_table().map_err(|e| format!("{e:#}")),
+                    false => Err("an installer is running".into()),
+                };
+                self.app.super_backed_up(outcome, now);
+            }
+            Effect::RestoreSuper => {
+                let outcome = match self.installer.is_none() {
+                    true => restore_super_table().map_err(|e| format!("{e:#}")),
+                    false => Err("an installer is running".into()),
+                };
+                self.app.super_restored(outcome.clone(), now);
+                if outcome.is_ok() {
+                    let space = read_super_space().map_err(|e| format!("{e:#}"));
+                    self.app.super_read(space);
+                }
             }
             // Maintenance tools kept from modified recoveries.
             Effect::RunTool { tool } => {

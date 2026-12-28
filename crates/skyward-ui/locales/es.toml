@@ -594,6 +594,7 @@ merge = "Desliza para fusionar"
 fix = "Desliza para corregir"
 switch_and_reboot = "Desliza para cambiar y reiniciar"
 remove = "Desliza para quitar"
+restore_super = "Desliza para restaurar la tabla"
 
 resize_super = "Desliza para ampliar"
 clear_lockscreen = "Desliza para borrar el bloqueo de pantalla"
@@ -1712,6 +1713,12 @@ after = "Reinicia para que Android use el nuevo tamaño. No se formatea ni se mu
 partial = "Partición ampliada, pero el sistema de archivos no se amplió:"
 no_room = "No queda espacio para ampliar esta partición."
 done = "Partición y sistema de archivos ampliados."
+backup_table = "Copia de seguridad de la tabla de particiones de super"
+backup_table_sub = "Guarda la geometría y los metadatos de cada slot en el almacenamiento de recovery"
+backup_done = "Tabla de particiones de super guardada."
+restore_table_sub = "Restaura la tabla de particiones de super guardada. Se aplica tras reiniciar."
+restore_done = "Tabla de particiones de super restaurada. Reinicia para aplicarla."
+table_note = "Solo se guarda la tabla de particiones, no los datos de ninguna partición. La restauración se rechaza si hay una instantánea de actualización pendiente."
 
 [tools]
 lockscreen = "Borrar el bloqueo de pantalla"

@@ -594,6 +594,7 @@ merge = "Glisser pour fusionner"
 fix = "Glisser pour corriger"
 switch_and_reboot = "Glisser pour basculer et redémarrer"
 remove = "Glisser pour supprimer"
+restore_super = "Glisser pour restaurer la table"
 
 resize_super = "Glisser pour agrandir"
 clear_lockscreen = "Glisser pour effacer l’écran de verrouillage"
@@ -1712,6 +1713,12 @@ after = "Redémarrez pour qu’Android utilise la nouvelle taille. Rien n’est 
 partial = "Partition agrandie, mais le système de fichiers n’a pas été agrandi :"
 no_room = "Il ne reste plus d’espace pour agrandir cette partition."
 done = "Partition et système de fichiers agrandis."
+backup_table = "Sauvegarder la table de partitions de super"
+backup_table_sub = "Enregistre la géométrie et les métadonnées de chaque slot dans le stockage du recovery"
+backup_done = "Table de partitions de super sauvegardée."
+restore_table_sub = "Restaure la table de partitions de super sauvegardée. Prend effet après un redémarrage."
+restore_done = "Table de partitions de super restaurée. Redémarrez pour appliquer."
+table_note = "Seule la table de partitions est enregistrée, pas les données des partitions. La restauration est refusée si un instantané de mise à jour est en cours."
 
 [tools]
 lockscreen = "Effacer l’écran de verrouillage"

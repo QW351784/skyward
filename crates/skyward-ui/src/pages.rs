@@ -168,6 +168,7 @@ pub fn confirm_label(which: Confirm, s: &State) -> (&'static str, bool) {
         Confirm::RemoveSystem => (confirm::REMOVE, true),
         Confirm::InstallSystem => (confirm::INSTALL, false),
         Confirm::SuperResize => (confirm::RESIZE_SUPER, true),
+        Confirm::SuperRestore => (confirm::RESTORE_SUPER, true),
         Confirm::Tool => (
             match s.tool_chosen {
                 Tool::Lockscreen => confirm::CLEAR_LOCKSCREEN,
@@ -2862,6 +2863,19 @@ pub fn super_partitions(cx: &Ctx) -> Frame {
     let refresh = widgets::list(&mut c, t, f, y + t.m.card_gap, &[Row::new(l.pick(texts::avb::REFRESH)).trail(Trail::None)]);
     out.extend(hits(&refresh.rows, &[Action::SuperRefresh]));
     y = refresh.bottom;
+    let backup = widgets::list(
+        &mut c,
+        t,
+        f,
+        y + t.m.card_gap,
+        &[Row::new(l.pick(texts::superpart::BACKUP_TABLE)).subtitle(l.pick(texts::superpart::BACKUP_TABLE_SUB)).trail(Trail::None)],
+    );
+    out.extend(hits(&backup.rows, &[Action::SuperBackup]));
+    y = widgets::footnote(&mut c, t, f, backup.bottom, l.pick(texts::superpart::RESTORE_TABLE_SUB));
+    let (label, danger) = confirm_label(Confirm::SuperRestore, s);
+    let track = widgets::confirm(&mut c, t, f, y + t.m.dp(24.0), label, danger, s.confirm);
+    out.push(Hit { rect: track, action: Action::Confirm(Confirm::SuperRestore) });
+    y = widgets::footnote(&mut c, t, f, track.y + track.h, l.pick(texts::superpart::TABLE_NOTE));
     Frame::new(t, fit(c, t, y), out, l.pick(texts::page::SUPER_PARTITIONS), top)
 }
 

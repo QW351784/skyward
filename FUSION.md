@@ -5,7 +5,7 @@
 
 - 上游基线：`kirklin/skyward` v0.6.1（`99785c2`，2026-12-12）
 - 本仓库：`QW351784/skyward`，分支 `fusion`
-- 主机测试：`skyward-ui` **546 通过 / 0 失败**，`skyward-block` 54、`skyward-vab` 16、`skyward-lp` 16、`skyward-crypto` 58、`skyward-install` 204、`skyward-pack` 12 通过；主机与 Android 目标严格 clippy 零警告。
+- 主机测试：`skyward-ui` **547 通过 / 0 失败**，`skyward-block` 54、`skyward-vab` 16、`skyward-lp` 18、`skyward-crypto` 58、`skyward-install` 204、`skyward-pack` 12 通过；主机与 Android 目标严格 clippy 零警告。
 - 构建：GitHub Actions `Build` 工作流自动构建全机型；交付包为 `socrates`（Redmi K60 Pro，OS3.0.304.0.WMKCNXM）。
 
 ## 1. 对照矩阵
@@ -52,7 +52,13 @@
 
 补充核对：`skyward-install` 刷镜像时会在 super 里按镜像大小扩大逻辑分区（`Stage::Resizing`）；`ImageKind::Other` 会按首个点前名称选分区，`.bin/.mbn` 理论可刷但尚未实机测试。
 
-### 1.5 调研到但**尚未**移植的功能与原因
+### 1.6 第七轮（分区表回滚）
+
+| # | 功能 | 来源 | 实现位置 | 说明 |
+|---|------|------|----------|------|
+| 17 | **super 分区表备份与恢复** | TWRP / 第三方改分区表时的 `bak-super.img` 回滚思路 | `skyward-lp::{backup_region,restore_region}`；`skyward/src/settings.rs::{read_super_metadata,write_super_metadata}`；`app/superpart.rs`；`pages.rs::super_partitions`；`ui.rs::{backup_super_table,restore_super_table}` | 把 super 开头的 geometry 与所有槽位 metadata 原样保存到 recovery 存储（`/metadata/skyward/super-metadata.img`，没有 metadata 时放 `/cache/skyward/super-metadata.img`），覆盖回滚全部槽位；恢复前逐槽校验至少一份 metadata 可解析，拒绝损坏备份，A/B 还有未合并更新快照时拒绝恢复。只改分区表，不备份任何分区数据；恢复后需重启，UI 会立即重新读取分区表。逻辑分区扩容前会自动先备份当前表。入口：高级 → 超级分区扩容 → 备份 super 分区表 / 滑动恢复分区表。 |
+
+### 1.7 调研到但**尚未**移植的功能与原因
 
 调研来源：LR.Team / wzsx150 修改版 TWRP（联想社区、MIUI 社区帖）、OrangeFox Wiki / changelog、XDA 修改版 TWRP 与 30 项一键工具帖、DFE-NEO / RO2RW 教程、TWRP 3.7.1 官方更新日志与 4PDA 功能清单。
 
@@ -68,7 +74,7 @@
 | `rm -rf` 代替格式化、反转底排按钮、跳过备份空间检测 | LR.Team / TWRP 设置 | 属于行为偏好设置；其中 `rm -rf` 会绕过文件系统重建语义，不默认移植。24 小时制已固定为 24 小时格式。 |
 | Android 17 QPR2 Synthetic Password v4 解密 | OrangeFox R12.0_10 | 属 `skyward-crypto` 密钥派生兼容，需对照 OrangeFox C++ 并用真机加密 data 验收。 |
 
-> 结论：通用、可回退的功能已分四轮合入 16 项；仍需改机型私有分区/内核 gadget 或需要真机加密分区验收的项目逐条列在上表，没有用假按钮冒充完成。
+> 结论：通用、可回退的功能已分轮合入 17 项；仍需改机型私有分区/内核 gadget 或需要真机加密分区验收的项目逐条列在上表，没有用假按钮冒充完成。
 
 ## 2. 第二轮改动地图
 
@@ -131,7 +137,7 @@ crates/skyward/src/ui.rs                    preflash_backup / package_digest_ok 
 
 1. **尚未在真机运行**：验证为云主机单测、clippy、Android 交叉检查与 CI 打包；AVB 写入、super 扩容、清锁屏、分区备份、清 root、解压和自动重启都要在具体机型上实测。
 2. **AVB 修改有前提**：bootloader 已锁定会拒绝；已启用硬件密钥/机型私有 vbmeta 结构时 `avbctl` 可能返回错误，界面原样显示。改前建议先用「分区镜像备份」保存 `vbmeta`、`boot`、`init_boot`。
-3. **super 扩容与文件系统**：ext4/ext2/ext3 与 f2fs 会自动扩到新分区边界；只读 erofs 等不能原地扩容的文件系统只扩分区边界并在结果里显示原因。不改变 super 总大小，不提供缩小、删除或重建分区表；erofs 想用新增空间仍需刷入更大的系统镜像（RO2RW 不在本轮范围）。
+3. **super 扩容与文件系统**：ext4/ext2/ext3 与 f2fs 会自动扩到新分区边界；只读 erofs 等不能原地扩容的文件系统只扩分区边界并在结果里显示原因。不改变 super 总大小，不提供缩小、删除或重建分区表；erofs 想用新增空间仍需刷入更大的系统镜像（RO2RW 不在本轮范围）。第七轮补了分区表备份/恢复：只保存 geometry 与 metadata，不包含分区里的数据；扩容前会自动备份一次，恢复后需要重启。
 4. **清除锁屏不是解密**：仅对已解密打开的数据分区生效；之前录入的指纹可能仍需在系统设置里删除。清除电池统计只删 `batterystats.bin`，不解决硬件老化。
 5. **清除 Root 数据不是完整 unroot**：只删除 `/data/adb`，不改 boot/init_boot；要彻底回官方系统需再刷回原厂 boot 或镜像。操作前可用 Root 页面确认当前方案。
 6. **清理缓存会延长下次首次开机**：只删缓存/日志/临时目录内容，不动应用数据；清理过程中不要断电。
@@ -225,3 +231,21 @@ Cargo.toml                               13 个核心库启用 opt-level = 3，�
 - 主机与 Android 目标严格 clippy 零警告。
 - 本地重新打出 dipper / lmi 镜像并逐字节确认：dipper SHA-256 `e8c2734dffb10ca16a84a41f2b840444aa5b752449b0cb7534cc01c2ace089e5`，lmi SHA-256 `5fa7a1d62e2eadfb8ee022ba7c88d074a12b2fc1d76ee23672191e212292430d`。
 - 本次推送 `6b295d5` 后 GitHub Actions 没有触发新运行；查询仓库运行列表仍停在 `26eb61c`，手动 dispatch 返回 422 `Actions has been disabled for this repository`。因此本轮未跑全机型 CI，其他 22 个机型没有重新构建镜像；本轮到只做了本地单测、主机/Android 严格 clippy 与 dipper/lmi 本地打包验证。
+
+## 8. 第七轮：super 分区表备份与恢复
+
+第七轮给分区操作加了回滚手段：在「高级 → 超级分区扩容」页可以把 super 开头的 geometry（主/备）和所有槽位的 metadata（主/备）逐字节备份到 recovery 自己的存储，之后滑动恢复。每次逻辑分区扩容前，运行时也会先自动写一份当前分区表备份，备份失败就不开始扩容。
+
+- `skyward-lp::backup_region(super_dev)`：读取并验证 geometry 与每个槽位至少一份 metadata，可解析才返回原始字节；`restore_region(super_dev, data)` 先核对长度与 geometry，再逐槽检查 metadata，通过后只写 super 开头的 metadata 区域并 `sync_data`，不碰任何分区数据。
+- `skyward/src/settings.rs`：备份文件与设置、网络配置同放在恢复模式的存储分区（优先 `/metadata/skyward/super-metadata.img`，没有 `/metadata` 的机型落 `/cache/skyward/super-metadata.img`），先写 `.new`、`sync_all`、再 atomic rename。
+- 防误操作：A/B 机型存在未合并更新快照时拒绝恢复（避免分区表与已映射设备不一致）；恢复前调用 `skyward_block::guard::check`；安装器运行期间拒绝备份/恢复；恢复成功后界面重新读取 super 分区列表并提示重启生效。备份只含分区表，不含任何分区数据，界面与文档都写明。
+- UI：`SuperPartitions` 页新增「备份 super 分区表」行与「滑动以恢复分区表」确认条，15 个语言都有对应文案；`Confirm::SuperRestore`、`Action::SuperBackup`、`Effect::{BackupSuper,RestoreSuper}` 贯穿 UI 与运行时。
+
+### 8.1 验证（第七轮）
+
+| 检查 | 结果 |
+|------|------|
+| `cargo test --locked --offline -p skyward-lp --test ishtar` | 18 通过（新增备份原始字节往返、损坏备份拒绝两测） |
+| `cargo test --locked --offline -p skyward-ui` | 547 通过（新增 super 页备份/恢复交互测试，15 语言字体覆盖测试通过） |
+| 严格 clippy | 主机与 Android 目标均零警告 |
+| 镜像重建 | 仅云主机本地构建 dipper/lmi，GitHub Actions 仍为 disabled（见第 7 节） |

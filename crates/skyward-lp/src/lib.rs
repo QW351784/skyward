@@ -491,6 +491,61 @@ pub fn write(super_dev: &Path, md: &Metadata, slots: &[u32]) -> Result<()> {
     Ok(())
 }
 
+/// The geometry and every metadata copy at the start of `super_dev`, byte
+/// for byte, as a rollback record of super's partition tables covering all
+/// slots. Fails unless the geometry and at least one copy of every slot's
+/// metadata read, so a damaged table is not kept as a recovery point.
+pub fn backup_region(super_dev: &Path) -> Result<Vec<u8>> {
+    let file = File::open(super_dev).with_context(|| format!("open {}", super_dev.display()))?;
+    let head_len = (RESERVED_BYTES + GEOMETRY_SIZE * 2) as usize;
+    let mut head = vec![0u8; head_len];
+    file.read_exact_at(&mut head, 0).with_context(|| format!("read the geometry of {}", super_dev.display()))?;
+    let at = |o: usize| &head[o..o + GEOMETRY_SIZE as usize];
+    let geometry = Geometry::parse(at(RESERVED_BYTES as usize)).or_else(|_| Geometry::parse(at((RESERVED_BYTES + GEOMETRY_SIZE) as usize)))?;
+    let len = geometry.metadata_region() as usize;
+    let mut data = vec![0u8; len];
+    file.read_exact_at(&mut data, 0).with_context(|| format!("read metadata at the start of {}", super_dev.display()))?;
+    let max = geometry.metadata_max_size as usize;
+    for slot in 0..geometry.metadata_slot_count {
+        let primary = data.get(geometry.primary_offset(slot) as usize..geometry.primary_offset(slot) as usize + max);
+        let backup = data.get(geometry.backup_offset(slot) as usize..geometry.backup_offset(slot) as usize + max);
+        ensure!(
+            primary.is_some_and(|b| parse_metadata(&geometry, b, Some(slot)).is_ok())
+                || backup.is_some_and(|b| parse_metadata(&geometry, b, Some(slot)).is_ok()),
+            "the metadata for slot {slot} at the start of {} is damaged in both copies",
+            super_dev.display()
+        );
+    }
+    Ok(data)
+}
+
+/// Put a region from [`backup_region`] back at the start of `super_dev`.
+/// The geometry and every slot's metadata must read from it first; nothing
+/// beyond the metadata region, and so no partition's data, is written.
+pub fn restore_region(super_dev: &Path, data: &[u8]) -> Result<()> {
+    let at = |o: usize| data.get(o..o + GEOMETRY_SIZE as usize).with_context(|| format!("{} ends inside its geometry", super_dev.display()));
+    let geometry = Geometry::parse(at(RESERVED_BYTES as usize)?).or_else(|_| Geometry::parse(at((RESERVED_BYTES + GEOMETRY_SIZE) as usize)?))?;
+    ensure!(
+        data.len() == geometry.metadata_region() as usize,
+        "the backup holds {} bytes, and this layout's metadata takes {}",
+        data.len(),
+        geometry.metadata_region()
+    );
+    let max = geometry.metadata_max_size as usize;
+    for slot in 0..geometry.metadata_slot_count {
+        let primary = data.get(geometry.primary_offset(slot) as usize..geometry.primary_offset(slot) as usize + max);
+        let backup = data.get(geometry.backup_offset(slot) as usize..geometry.backup_offset(slot) as usize + max);
+        ensure!(
+            primary.is_some_and(|b| parse_metadata(&geometry, b, Some(slot)).is_ok())
+                || backup.is_some_and(|b| parse_metadata(&geometry, b, Some(slot)).is_ok()),
+            "the backup's metadata for slot {slot} is damaged in both copies"
+        );
+    }
+    let file = OpenOptions::new().read(true).write(true).open(super_dev).with_context(|| format!("open {}", super_dev.display()))?;
+    file.write_all_at(data, 0).with_context(|| format!("write metadata at the start of {}", super_dev.display()))?;
+    file.sync_data().with_context(|| format!("flush {}", super_dev.display()))
+}
+
 /// Grow partition `name` in the metadata for `slot` to the most it can
 /// hold, and write that metadata back into `super_dev` for `slot` alone.
 /// Gives the metadata written and the size `name` now holds; changes

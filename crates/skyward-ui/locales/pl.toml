@@ -599,6 +599,7 @@ merge = "Przesuń, aby scalić"
 fix = "Przesuń, aby naprawić"
 switch_and_reboot = "Przesuń: przełącz i zrestartuj"
 remove = "Przesuń, aby usunąć"
+restore_super = "Przesuń, aby przywrócić tablicę"
 
 resize_super = "Przesuń, aby powiększyć"
 clear_lockscreen = "Przesuń, aby wyczyścić ekran blokady"
@@ -1726,6 +1727,12 @@ after = "Uruchom ponownie, aby Android używał nowego rozmiaru. Dane nie są fo
 partial = "Partycja powiększona, ale system plików nie został powiększony:"
 no_room = "Brak wolnego miejsca na powiększenie tej partycji."
 done = "Partycja i system plików powiększone."
+backup_table = "Kopia zapasowa tablicy partycji super"
+backup_table_sub = "Zapisz geometrię i metadane każdego slotu w pamięci recovery"
+backup_done = "Tablica partycji super została zapisana."
+restore_table_sub = "Przywróć zapisaną tablicę partycji super. Zmiany zaczną działać po ponownym uruchomieniu."
+restore_done = "Tablica partycji super została przywrócona. Uruchom ponownie, aby zastosować."
+table_note = "Zapisywana jest tylko tablica partycji, bez danych partycji. Przywracanie jest odrzucane, gdy trwa aktualizacja migawkowa."
 
 [tools]
 lockscreen = "Wyczyść ekran blokady"

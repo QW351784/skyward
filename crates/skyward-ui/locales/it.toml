@@ -594,6 +594,7 @@ merge = "Scorri per unire"
 fix = "Scorri per correggere"
 switch_and_reboot = "Scorri per cambiare e riavviare"
 remove = "Scorri per rimuovere"
+restore_super = "Scorri per ripristinare la tabella"
 
 resize_super = "Scorri per espandere"
 clear_lockscreen = "Scorri per cancellare il blocco schermo"
@@ -1712,6 +1713,12 @@ after = "Riavvia per usare la nuova dimensione in Android. Nulla viene formattat
 partial = "Partizione espansa, ma il filesystem non è stato esteso:"
 no_room = "Non resta spazio per espandere questa partizione."
 done = "Partizione e filesystem espansi."
+backup_table = "Esegui backup della tabella delle partizioni di super"
+backup_table_sub = "Salva geometria e metadati di ogni slot nello spazio del recovery"
+backup_done = "Tabella delle partizioni di super salvata."
+restore_table_sub = "Ripristina la tabella delle partizioni di super salvata. Ha effetto dopo un riavvio."
+restore_done = "Tabella delle partizioni di super ripristinata. Riavvia per applicarla."
+table_note = "Viene salvata solo la tabella delle partizioni, non i dati di alcuna partizione. Il ripristino è rifiutato se è presente uno snapshot di aggiornamento."
 
 [tools]
 lockscreen = "Cancella blocco schermo"
