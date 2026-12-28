@@ -5,7 +5,7 @@
 
 - 上游基线：`kirklin/skyward` v0.6.1（`99785c2`，2026-12-12）
 - 本仓库：`QW351784/skyward`，分支 `fusion`
-- 主机测试：`skyward-ui` **536 通过 / 0 失败**，`skyward-lp` 16 通过，`skyward-install` 139 通过；工作区与 Android 目标严格 clippy 零警告。
+- 主机测试：`skyward-ui` **546 通过 / 0 失败**，`skyward-block` 54、`skyward-vab` 16、`skyward-lp` 16、`skyward-crypto` 58、`skyward-install` 204、`skyward-pack` 12 通过；主机与 Android 目标严格 clippy 零警告。
 - 构建：GitHub Actions `Build` 工作流自动构建全机型；交付包为 `socrates`（Redmi K60 Pro，OS3.0.304.0.WMKCNXM）。
 
 ## 1. 对照矩阵
@@ -24,7 +24,7 @@
 | # | 功能 | 来源 | 实现位置 | 说明 |
 |---|------|------|----------|------|
 | 5 | **AVB 与校验开关** | 第三方 TWRP 的 Disable AVB / Disable dm-verity / 去校验 | `skyward-install/commands/avbctl.rs::{Checks,read_checks,set_check}`；`app/avb.rs`；`pages.rs::avb`；`ui.rs::{bootloader_locked,read_avb_status,apply_avb}` | 读取当前槽位顶层 vbmeta（`vbmeta<suffix>` 或 boot 尾部），显示 bootloader 锁定状态、dm-verity、AVB verification；可单项翻转，也可一键禁用全部校验 / 全部启用。写入后回读。**bootloader 锁定时 UI 与运行时都拒绝修改**。入口：高级 → AVB 与校验。 |
-| 6 | **超级分区一键扩容（system 等）** | 修改版 TWRP 内置 `rafs` / `raf`、lptools 扩动态分区 | `skyward-lp::grow_to_room`；`app/superpart.rs`；`pages.rs::{super_partitions,super_partition}`；`ui.rs::{super_slot,read_super_space,grow_super}` | 读当前槽位 metadata，列出 super 内逻辑分区「当前 → 最大 (+增量)」，排除 `cow` 组与 `-cow` 快照；选中后滑动确认把该分区扩到 `room()` 上限，只写当前槽位 metadata，不动数据、不格式化。入口：高级 → 超级分区扩容。 |
+| 6 | **超级分区一键扩容 + 文件系统扩容（system 等）** | 修改版 TWRP 内置 `rafs` / `raf`、lptools 扩动态分区、TWRP Resize File System | `skyward-lp::grow_to_room`；`skyward-vab::{grow_partition,finish_growing}`；`skyward-block::resize`；`app/superpart.rs`；`pages.rs::{super_partitions,super_partition}`；`ui.rs::{super_slot,read_super_space,grow_super}` | 读当前槽位 metadata，列出 super 内逻辑分区「当前 → 最大 (+增量)」，排除 `cow` 组与 `-cow` 快照；选中后滑动确认把该分区扩到 `room()` 上限，只写当前槽位 metadata，随后卸载该分区并把映射临时切成可写，对 ext4/ext2/ext3 调 `resize2fs`、对 f2fs 调 `resize.f2fs` 扩到新边界，再恢复只读映射与挂载；erofs 等不能原地扩容的文件系统只扩分区边界并提示原因。不动数据、不格式化。入口：高级 → 超级分区扩容。 |
 | 7 | **维护工具：清除锁屏密码 / 清除电池统计** | LR.Team 修改版 TWRP「清除开机密码 / 清除电池信息」 | `app/tools.rs`；`pages.rs::{tools,tool_detail}`；`ui.rs::run_tool` | 清除锁屏：在已打开的数据分区删除 `/data/system` 下 `locksettings.db{,-shm,-wal}`、`gatekeeper.{password,pattern,gesture}.key` 及 `/data/system/users/*/` 下同类 gatekeeper 密钥；清除电池统计：删除 `/data/system/batterystats.bin`。逐项滑动确认，成功/未找到分别提示，失败显示原始错误。入口：高级 → 维护工具。 |
 | 8 | **分区镜像备份（全 by-name 物理分区）** | TWRP / XDA 修改版「boot/init_boot/vendor_boot/dtbo 原样备份到 sdcard」 | `app/partimage.rs`；`pages.rs::{part_images,part_image}`；`ui.rs::{read_partitions,backup_partition}` | 遍历 `/dev/block/by-name`（过滤非法名，排除 `super`、`userdata`），列出物理分区及大小；把选中分区逐字节复制到 `/data/media/0/Skyward/partitions/<name>.img`，先写 `.img.part` 再 `sync_all` + rename；还原走安装页选择该 `.img`。入口：高级 → 分区镜像备份。 |
 
@@ -131,7 +131,7 @@ crates/skyward/src/ui.rs                    preflash_backup / package_digest_ok 
 
 1. **尚未在真机运行**：验证为云主机单测、clippy、Android 交叉检查与 CI 打包；AVB 写入、super 扩容、清锁屏、分区备份、清 root、解压和自动重启都要在具体机型上实测。
 2. **AVB 修改有前提**：bootloader 已锁定会拒绝；已启用硬件密钥/机型私有 vbmeta 结构时 `avbctl` 可能返回错误，界面原样显示。改前建议先用「分区镜像备份」保存 `vbmeta`、`boot`、`init_boot`。
-3. **super 扩容只扩分区边界**：扩到 `room()` 上限不会自动调整文件系统大小，也不改变 super 总大小；要配合文件系统 resize/格式化才有实际空间收益。
+3. **super 扩容与文件系统**：ext4/ext2/ext3 与 f2fs 会自动扩到新分区边界；只读 erofs 等不能原地扩容的文件系统只扩分区边界并在结果里显示原因。不改变 super 总大小，不提供缩小、删除或重建分区表；erofs 想用新增空间仍需刷入更大的系统镜像（RO2RW 不在本轮范围）。
 4. **清除锁屏不是解密**：仅对已解密打开的数据分区生效；之前录入的指纹可能仍需在系统设置里删除。清除电池统计只删 `batterystats.bin`，不解决硬件老化。
 5. **清除 Root 数据不是完整 unroot**：只删除 `/data/adb`，不改 boot/init_boot；要彻底回官方系统需再刷回原厂 boot 或镜像。操作前可用 Root 页面确认当前方案。
 6. **清理缓存会延长下次首次开机**：只删缓存/日志/临时目录内容，不动应用数据；清理过程中不要断电。
@@ -185,3 +185,42 @@ crates/skyward/src/ui.rs                    preflash_backup / package_digest_ok 
   - `skyward-663657e-dipper-lineage-22.2-20261219.zip`：67,108,864 字节，镜像 SHA-256 `edd0580ebbe8a3ddf5b95baacddd9db1bbce2f2c43de90d6ea17ad42df52c1bc`。
   - `skyward-663657e-lmi-lineage-23.2-20261223.zip`：134,217,728 字节，镜像 SHA-256 `b2a9ebc843831ec670d477bcb80c3c232d1ad65cdc4e2086b0553172a394c4e7`。
 - 尚未在真机运行：显示亮度/触屏、数据解密、刷机与备份需上机复测。
+
+## 7. 第六轮：性能优化与扩容补全（解密 / system 扩展 / 文件系统扩容）
+
+### 7.1 性能优化
+
+- **编译优化范围扩大**：此前只有 `skyward-ui` 使用 `opt-level = 3`；现在把真正做刷写、校验、解密、备份、动态分区与块设备操作的核心库也设为 `opt-level = 3`：
+  `skyward-install`、`skyward-crypto`、`skyward-block`、`skyward-vab`、`skyward-backup`、`skyward-files`、`skyward-lp`、`skyward-net`、`skyward-sys`、`skyward-bootimg`、`skyward-modules`、`skyward-omapi`、`skyward-systems`。主程序 `skyward` 与打包器仍用 `opt-level = "z"`，兼顾 64 MiB recovery 分区体积。
+- ARM64 release 主程序：11,645,488 → 12,282,912 字节（+637 KB）；dipper 压缩 ramdisk：33,888,533 → 34,192,063 字节（+304 KB），64 MiB 镜像仍留约 6.1 MiB 余量。
+- `verify_sha256_sidecar` 读取缓冲从栈上 256 KiB 改为堆上 4 MiB，减少大安装包 SHA-256 校验的 read 次数；解压、备份、镜像写入原本已是 1–4 MiB 级缓冲，ADB 预读泵维持 32 块。
+- 以上为编译级与 IO 缓冲优化，没有真机跑分数据；不会虚构百分比加速。
+
+### 7.2 解密、system 扩展、分区扩展与分区更改
+
+| 能力 | 现状 |
+|------|------|
+| 数据解密 | **已有**：`skyward-crypto` 支持文件级 FBE（fscrypt 策略/keyring）与 metadata 加密（dm-default-key，密钥目录如 `/metadata/vold/metadata_encryption`），`keys.rs` 支持 A/B 与无槽位密钥发现。小米 8 的 ext4 + `fileencryption=ice` 走 FBE 文件密钥路径；K30 Pro 的 `keydirectory=...` metadata 密钥已按 fstab 默认 `aes-256-xts` 识别。**未上真机验证**；DFE 仍不做。 |
+| system 扩展 / 分区扩展 | **已补全**：`skyward-block::resize` 新增 `resize2fs` / `resize.f2fs` 调用，`skyward-vab::{grow_partition,finish_growing}` 在动态分区扩容后卸载分区、重载为可写 dm 映射、扩展文件系统、恢复只读映射与挂载。只读 erofs 只扩分区边界并返回原因（`SuperGrown::Partial`）。 |
+| 分区更改 | **已有**：文件系统页支持 ext4/f2fs 重建/转换（会清空分区）和修复（e2fsck / fsck.f2fs）；**本轮不提供**缩小分区、删除/新建分区或改动 GPT 分区表，避免无真机验证下的数据丢失风险。 |
+
+### 7.3 本轮改动地图
+
+```
+crates/skyward-block/src/resize.rs       新建：ext2/ext3/ext4 → resize2fs，f2fs → resize.f2fs，erofs 等拒绝
+crates/skyward-block/src/lib.rs          pub mod resize
+crates/skyward-vab/src/partitions.rs     + grow_partition / finish_growing / Growing；失败时恢复挂载
+crates/skyward-vab/src/lib.rs            导出 grow_partition / finish_growing / Growing
+crates/skyward-ui/src/app/state.rs       + SuperGrown::{Done,Partial}
+crates/skyward-ui/src/app/superpart.rs   super_grown 处理部分成功并更新列表
+crates/skyward-ui/locales/*.toml (15)    更新 [superpart] note/what/after/done 并新增 partial
+crates/skyward/src/ui.rs                 grow_super：扩容边界后探测文件系统并 resize，恢复只读映射
+crates/skyward-install/src/archive.rs    SHA-256 边车校验改为 4 MiB 堆缓冲
+Cargo.toml                               13 个核心库启用 opt-level = 3，主程序保持 z
+```
+
+### 7.4 验证
+
+- `skyward-block` 54、`skyward-vab` 16、`skyward-crypto` 58、`skyward-install` 204、`skyward-lp` 16、`skyward-pack` 12、`skyward-ui` 546 测试通过（新增 resize 命令映射与 `SuperGrown::Partial` 测试）。
+- 主机与 Android 目标严格 clippy 零警告。
+- 本地重新打出 dipper / lmi 镜像；CI 全机型构建结果在推送后记录。

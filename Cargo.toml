@@ -52,6 +52,34 @@ codegen-units = 1
 panic = "abort"
 strip = true
 
-# The UI draws every pixel of every frame; it is built for speed.
+# The UI draws every pixel of every frame, and the libraries that do the
+# heavy lifting while flashing, decrypting and growing filesystems are
+# built for speed; the runtime itself stays optimised for size.
 [profile.release.package.skyward-ui]
+opt-level = 3
+[profile.release.package.skyward-backup]
+opt-level = 3
+[profile.release.package.skyward-block]
+opt-level = 3
+[profile.release.package.skyward-vab]
+opt-level = 3
+[profile.release.package.skyward-modules]
+opt-level = 3
+[profile.release.package.skyward-omapi]
+opt-level = 3
+[profile.release.package.skyward-crypto]
+opt-level = 3
+[profile.release.package.skyward-files]
+opt-level = 3
+[profile.release.package.skyward-install]
+opt-level = 3
+[profile.release.package.skyward-net]
+opt-level = 3
+[profile.release.package.skyward-sys]
+opt-level = 3
+[profile.release.package.skyward-lp]
+opt-level = 3
+[profile.release.package.skyward-bootimg]
+opt-level = 3
+[profile.release.package.skyward-systems]
 opt-level = 3

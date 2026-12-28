@@ -17,14 +17,18 @@ impl App {
         self.refresh();
     }
 
-    /// The partition has grown and the table was read back, or it did not
-    /// and why.
-    pub fn super_grown(&mut self, outcome: Result<SuperSpace, String>, now: u64) {
+    /// The partition has grown, and its filesystem too where it could be
+    /// grown in place and the table was read back, or it did not and why.
+    pub fn super_grown(&mut self, outcome: Result<SuperGrown, String>, now: u64) {
         let l = self.state.lang;
         match outcome {
-            Ok(space) => {
+            Ok(SuperGrown::Done(space)) => {
                 self.state.super_partitions = Some(Ok(space));
                 self.say(l.pick(texts::superpart::DONE), now);
+            }
+            Ok(SuperGrown::Partial { space, why }) => {
+                self.state.super_partitions = Some(Ok(space));
+                self.say(&format!("{} {why}", l.pick(texts::superpart::PARTIAL)), now);
             }
             Err(why) => self.say(&why, now),
         }
@@ -90,10 +94,12 @@ mod tests {
         let mut app = App::new(Screen::SuperPartition, W, H, PPD);
         let mut grown = space();
         grown.partitions[0].bytes = grown.partitions[0].room;
-        app.super_grown(Ok(grown.clone()), 100);
-        assert_eq!(app.state.super_partitions, Some(Ok(grown)));
-        assert_eq!(toast(&app), Some("分区已扩容，重启后生效。"));
+        app.super_grown(Ok(SuperGrown::Done(grown.clone())), 100);
+        assert_eq!(app.state.super_partitions, Some(Ok(grown.clone())));
+        assert_eq!(toast(&app), Some("分区和文件系统已扩容。"));
         assert!(app.super_grow(100).is_empty(), "the grown partition has no room left");
+        app.super_grown(Ok(SuperGrown::Partial { space: grown, why: "erofs cannot be grown in place".into() }), 100);
+        assert_eq!(toast(&app), Some("分区已扩容，但文件系统未能扩容： erofs cannot be grown in place"));
         app.super_grown(Err("super is not there".into()), 100);
         assert_eq!(toast(&app), Some("super is not there"));
     }

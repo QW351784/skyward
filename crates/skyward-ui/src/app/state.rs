@@ -153,6 +153,23 @@ pub struct SuperSpace {
     pub partitions: Vec<SuperPartition>,
 }
 
+/// How growing one logical partition ended: its boundary and its
+/// filesystem both grown, or its boundary grown while the filesystem could
+/// not be grown in place (an erofs system, or a resizer that refused).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SuperGrown {
+    Done(SuperSpace),
+    Partial { space: SuperSpace, why: String },
+}
+
+impl SuperGrown {
+    pub fn space(&self) -> &SuperSpace {
+        match self {
+            SuperGrown::Done(space) | SuperGrown::Partial { space, .. } => space,
+        }
+    }
+}
+
 /// Choices the pages show and the user changes, and where installing
 /// stands.
 #[derive(Clone, Debug, PartialEq)]

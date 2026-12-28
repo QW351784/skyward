@@ -39,7 +39,7 @@ use skyward_systems::Who;
 use skyward_ui::app::{
     App, Asked, AvbStatus, BackupAt, BackupEnd, BackupEntry, BackupRefusal, ClashChoice, Data, DownloadEnd, Effect, EraseStop, FileKind, FileOp,
     FileRow, FileTask, FolderRefused, FsAction, FsRow, Have, Held, ItemEnd, ItemState, JobEnd, Keep, Keys, LeftOut, LeftOutWhy, Log, LogSources,
-    Missing, MountFailure, NotUnlocked, Part, PartImage, PartKind, PartStop, Place, RenameRefused, RootError, RootStatus, Screen, Shot, SkywardEnd, SkywardStage, SuperPartition, SuperSpace, Target, Tool, module_from_prop,
+    Missing, MountFailure, NotUnlocked, Part, PartImage, PartKind, PartStop, Place, RenameRefused, RootError, RootStatus, Screen, Shot, SkywardEnd, SkywardStage, SuperGrown, SuperPartition, SuperSpace, Target, Tool, module_from_prop,
     Touch, UsbDrive, UsbLink, Wipe, DATA_OPENING, DATA_PARTITION, DOWNLOADS, INSTALL_UNFINISHED, USB_DRIVE,
 };
 use skyward_ui::fmt::TimeZone;
@@ -907,12 +907,29 @@ fn read_super_space() -> Result<SuperSpace> {
 }
 
 /// Grow logical partition `name` in super to the most it can hold, writing
-/// only the running slot's metadata, and give the partitions read back.
-fn grow_super(name: &str) -> Result<SuperSpace> {
+/// only the running slot's metadata, and then grow the filesystem on it to
+/// fill the new boundary where it can be grown in place (ext4, f2fs). The
+/// partition is unmounted while it is resized and put back afterwards; a
+/// filesystem that cannot grow in place (erofs) leaves the boundary grown
+/// and says why the whole growth is only partial.
+fn grow_super(name: &str) -> Result<SuperGrown> {
     let slot = super_slot();
-    let super_dev = skyward_vab::super_device_path();
-    let (md, _) = skyward_lp::grow_to_room(&super_dev, slot, name).with_context(|| format!("grow {name} in super"))?;
-    super_space(slot, &md)
+    let (growing, md, _) = skyward_vab::grow_partition(slot, name).with_context(|| format!("grow {name} in super"))?;
+    let device = growing.device().to_path_buf();
+    let resized = (|| -> Result<String> {
+        let filesystem = probe::filesystem(&device)?.context("the partition holds no filesystem the recovery can recognise")?;
+        skyward_block::resize::grow(&device, &filesystem).with_context(|| format!("grow the {filesystem} on {name}"))?;
+        Ok(filesystem)
+    })();
+    let finished = skyward_vab::finish_growing(growing);
+    let space = super_space(slot, &md)?;
+    match finished {
+        Err(e) => Err(e).with_context(|| format!("finish growing {name} in super")),
+        Ok(()) => match resized {
+            Ok(_) => Ok(SuperGrown::Done(space)),
+            Err(e) => Ok(SuperGrown::Partial { space, why: format!("{e:#}") }),
+        },
+    }
 }
 
 /// Run a maintenance tool: clearing the lock screen's credentials and

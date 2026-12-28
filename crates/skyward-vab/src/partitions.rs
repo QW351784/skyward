@@ -475,6 +475,103 @@ pub fn settle(remade: &Remade) -> Result<()> {
     }
 }
 
+/// A logical partition grown in super and mapped writable so the filesystem
+/// on it can grow to fill the new boundary. [`finish_growing`] makes it
+/// read-only again, or takes a temporary mapping away, and puts back the
+/// mounts that were released for it.
+#[derive(Debug)]
+pub struct Growing {
+    name: String,
+    device: PathBuf,
+    kept: Vec<mount::Kept>,
+    table: Vec<dm::Target>,
+    made: bool,
+}
+
+impl Growing {
+    /// The block device holding the grown partition, writable while this
+    /// handle is unfinished.
+    pub fn device(&self) -> &Path {
+        &self.device
+    }
+}
+
+/// Grow logical partition `name` (with its slot suffix on an A/B phone,
+/// where `name` ends in `_a` or `_b`) in metadata slot `slot` to the most
+/// super and its group leave for it, unmount whatever shows from it and
+/// map it writable for the filesystem to fill the new size. Nothing is
+/// written to the partition itself, and only `slot`'s metadata copy is
+/// written. No update snapshot may be outstanding on an A/B phone. Gives
+/// the handle to finish with, the metadata written and the size the
+/// partition now holds.
+pub fn grow_partition(slot: u32, name: &str) -> Result<(Growing, Metadata, u64)> {
+    if name.ends_with("_a") || name.ends_with("_b") {
+        ensure_no_snapshot()?;
+    }
+    let super_dev = super_device();
+    let mapped = dm::status(name)?;
+    let device = mapped.map(|(_, minor)| PathBuf::from(format!("/dev/block/dm-{minor}")));
+    let kept = match &device {
+        Some(device) => mount::release(device).with_context(|| format!("unmount what shows from {name} before growing it"))?,
+        None => Vec::new(),
+    };
+    let put_back = |device: &Option<PathBuf>, kept: &[mount::Kept]| {
+        if let Some(device) = device {
+            let _ = mount::restore(device, kept);
+        }
+    };
+    if let Err(e) = skyward_block::guard::check(&super_dev) {
+        put_back(&device, &kept);
+        return Err(e);
+    }
+    let (md, grown) = match skyward_lp::grow_to_room(&super_dev, slot, name) {
+        Ok(grown) => grown,
+        Err(e) => {
+            put_back(&device, &kept);
+            return Err(e);
+        }
+    };
+    let table = match md.partition(name).with_context(|| format!("super holds no {name} after growing it")).and_then(|p| {
+        let devices = block_devices(&md, &super_dev)?;
+        Ok(targets(p, &devices))
+    }) {
+        Ok(table) => table,
+        Err(e) => {
+            put_back(&device, &kept);
+            return Err(e);
+        }
+    };
+    let (device, made) = match (device, mapped) {
+        (Some(device), Some(_)) => {
+            if let Err(e) = dm::reload(name, &table, false) {
+                let _ = mount::restore(&device, &kept);
+                return Err(e).with_context(|| format!("make the grown {name} writable"));
+            }
+            (device, false)
+        }
+        (None, None) => (dm::create(name, &table, false)?, true),
+        _ => unreachable!("a mapped device always has a node, and an unmapped one none"),
+    };
+    Ok((Growing { name: name.to_string(), device, kept, table, made }, md, grown))
+}
+
+/// Finish a [`grow_partition`]: a partition that was mapped read-only before
+/// gets its grown table read-only and its mounts back; a temporary mapping
+/// made only for the filesystem growth is removed.
+pub fn finish_growing(growing: Growing) -> Result<()> {
+    if growing.made {
+        return dm::remove(&growing.name);
+    }
+    let reloaded = dm::reload(&growing.name, &growing.table, true);
+    let restored = mount::restore(&growing.device, &growing.kept);
+    match (reloaded, restored) {
+        (Ok(()), Ok(())) => Ok(()),
+        (Err(e), Ok(())) => Err(e).with_context(|| format!("make the grown {} read-only again", growing.name)),
+        (Ok(()), Err(e)) => Err(e).with_context(|| format!("mount {} again after growing it", growing.name)),
+        (Err(e), Err(r)) => Err(e.context(format!("make {} read-only again, and mounting it again failed too: {r:#}", growing.name))),
+    }
+}
+
 /// What [`map_slot`] did to the slot's logical partitions, for
 /// [`unmap_slot`] to undo: those it mapped, and those the recovery had
 /// mapped read-only already, and still uses, that it made writable.

@@ -54,7 +54,7 @@ pub fn verify_sha256_sidecar(archive: &Path) -> Result<Option<bool>> {
     }
     let mut file = File::open(archive).with_context(|| format!("open {}", archive.display()))?;
     let mut hasher = Sha256::new();
-    let mut buf = [0u8; 256 * 1024];
+    let mut buf = vec![0u8; 4 * 1024 * 1024];
     loop {
         let n = file.read(&mut buf)?;
         if n == 0 {

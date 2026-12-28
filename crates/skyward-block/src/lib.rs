@@ -12,6 +12,7 @@ pub mod guard;
 pub mod loopdev;
 pub mod mount;
 pub mod probe;
+pub mod resize;
 pub mod tools;
 pub mod usb;
 
