@@ -248,4 +248,5 @@ Cargo.toml                               13 个核心库启用 opt-level = 3，�
 | `cargo test --locked --offline -p skyward-lp --test ishtar` | 18 通过（新增备份原始字节往返、损坏备份拒绝两测） |
 | `cargo test --locked --offline -p skyward-ui` | 547 通过（新增 super 页备份/恢复交互测试，15 语言字体覆盖测试通过） |
 | 严格 clippy | 主机与 Android 目标均零警告 |
+| ARM64 release 主程序 | 12,282,912 → 12,298,624 字节（+15,712）；dipper 压缩 ramdisk 34,192,049 → 34,198,958，lmi 34,645,609 → 34,651,369；64 MiB dipper 分区余量仍约 7.1 MiB |
 | 镜像重建 | 仅云主机本地构建 dipper/lmi，GitHub Actions 仍为 disabled（见第 7 节） |
