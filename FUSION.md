@@ -192,7 +192,7 @@ crates/skyward/src/ui.rs                    preflash_backup / package_digest_ok 
 
 - **编译优化范围扩大**：此前只有 `skyward-ui` 使用 `opt-level = 3`；现在把真正做刷写、校验、解密、备份、动态分区与块设备操作的核心库也设为 `opt-level = 3`：
   `skyward-install`、`skyward-crypto`、`skyward-block`、`skyward-vab`、`skyward-backup`、`skyward-files`、`skyward-lp`、`skyward-net`、`skyward-sys`、`skyward-bootimg`、`skyward-modules`、`skyward-omapi`、`skyward-systems`。主程序 `skyward` 与打包器仍用 `opt-level = "z"`，兼顾 64 MiB recovery 分区体积。
-- ARM64 release 主程序：11,645,488 → 12,282,912 字节（+637 KB）；dipper 压缩 ramdisk：33,888,533 → 34,192,063 字节（+304 KB），64 MiB 镜像仍留约 6.1 MiB 余量。
+- ARM64 release 主程序：11,645,488 → 12,282,912 字节（+637 KB）；dipper 压缩 ramdisk：33,888,533 → 34,192,049 字节（+303,516），lmi：34,341,817 → 34,645,609 字节（+303,792）；64 MiB dipper 镜像仍留约 7.1 MiB 余量。
 - `verify_sha256_sidecar` 读取缓冲从栈上 256 KiB 改为堆上 4 MiB，减少大安装包 SHA-256 校验的 read 次数；解压、备份、镜像写入原本已是 1–4 MiB 级缓冲，ADB 预读泵维持 32 块。
 - 以上为编译级与 IO 缓冲优化，没有真机跑分数据；不会虚构百分比加速。
 
@@ -223,4 +223,5 @@ Cargo.toml                               13 个核心库启用 opt-level = 3，�
 
 - `skyward-block` 54、`skyward-vab` 16、`skyward-crypto` 58、`skyward-install` 204、`skyward-lp` 16、`skyward-pack` 12、`skyward-ui` 546 测试通过（新增 resize 命令映射与 `SuperGrown::Partial` 测试）。
 - 主机与 Android 目标严格 clippy 零警告。
-- 本地重新打出 dipper / lmi 镜像；CI 全机型构建结果在推送后记录。
+- 本地重新打出 dipper / lmi 镜像并逐字节确认：dipper SHA-256 `e8c2734dffb10ca16a84a41f2b840444aa5b752449b0cb7534cc01c2ace089e5`，lmi SHA-256 `5fa7a1d62e2eadfb8ee022ba7c88d074a12b2fc1d76ee23672191e212292430d`。
+- 本次推送 `6b295d5` 后 GitHub Actions 没有触发新运行；查询仓库运行列表仍停在 `26eb61c`，手动 dispatch 返回 422 `Actions has been disabled for this repository`。因此本轮未跑全机型 CI，其他 22 个机型没有重新构建镜像；本轮到只做了本地单测、主机/Android 严格 clippy 与 dipper/lmi 本地打包验证。
