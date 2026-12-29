@@ -67,6 +67,7 @@ mod state;
 mod systems;
 mod split;
 mod superpart;
+mod ziplist;
 mod terminal;
 #[cfg(test)]
 mod testing;
@@ -243,6 +244,9 @@ pub enum Screen {
     Clash,
     /// Copying, moving or deleting under way, and how it ended.
     FileJob,
+    /// The entries of the zip archive the file page opened, from its
+    /// central directory.
+    ZipList,
     /// The entries ticked in the file manager, about to be deleted: how
     /// many, and a swipe to confirm.
     DeleteEntries,
@@ -491,6 +495,10 @@ pub enum Action {
     ExtractEntry,
     /// Read the file the file page shows and give its SHA-256.
     HashEntry,
+    /// Read the zip the file page shows and list its entries.
+    ListZipEntry,
+    /// Read the zip the file page shows through and check every entry's CRC.
+    VerifyZipEntry,
     /// Open the file the file page shows to edit it.
     EditEntry,
     /// Install the file the file page shows.
@@ -750,6 +758,10 @@ pub enum Effect {
     ExtractZip { from: String, into: String },
     /// Read the file at `path` and give its SHA-256.
     HashFile { path: String },
+    /// Read the zip at `path` through and check every entry's CRC.
+    VerifyZip { path: String },
+    /// Read the central directory of the zip at `path` and list its entries.
+    ListZip { path: String },
     /// Stop the work on files under way.
     StopJob,
     /// Give the data partition's files the SELinux labels the installed

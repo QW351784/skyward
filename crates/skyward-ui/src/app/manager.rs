@@ -99,6 +99,8 @@ pub enum FileTask {
     Extract { path: String, into: String },
     /// Read a file and give its SHA-256.
     Hash { path: String },
+    /// Read a zip archive through and check every entry's CRC.
+    VerifyZip { path: String },
 }
 
 impl FileTask {
@@ -106,7 +108,7 @@ impl FileTask {
     pub fn paths(&self) -> &[String] {
         match self {
             FileTask::Copy { paths, .. } | FileTask::Move { paths, .. } | FileTask::Delete { paths } => paths,
-            FileTask::Extract { path, .. } | FileTask::Hash { path } => std::slice::from_ref(path),
+            FileTask::Extract { path, .. } | FileTask::Hash { path } | FileTask::VerifyZip { path } => std::slice::from_ref(path),
         }
     }
 }
@@ -120,6 +122,8 @@ pub enum JobEnd {
     Failed(String),
     /// The SHA-256 of the file read, in lowercase hexadecimal.
     Hashed(String),
+    /// Every entry of a zip passed its CRC check, with what was checked.
+    ZipChecked(skyward_install::ZipReport),
 }
 
 /// Work on files under way: what it is, how far it has come, and how it
@@ -693,6 +697,30 @@ mod tests {
         assert_eq!(app.key(Key::Back, 1000), Vec::new());
         assert_eq!(app.screen(), Screen::Files);
         assert_eq!(app.state.job, None);
+    }
+
+    #[test]
+    fn a_zip_can_be_listed_and_checked_for_integrity_and_the_switch_stops_a_bad_one() {
+        let (f, i) = (fonts(), info());
+        let mut app = App::new(Screen::Files, W, H, PPD);
+        app.set_files("/sdcard".into(), Ok(vec![entry("pack.zip", FileKind::File)]), LISTED);
+        app.state.file = Some(entry("pack.zip", FileKind::File));
+        app.stack.push((Screen::FileInfo, 0.0, Focus::Unset));
+        assert_eq!(tap(&mut app, &f, &i, Action::ListZipEntry), vec![Effect::ListZip { path: "/sdcard/pack.zip".into() }]);
+        assert_eq!(tap(&mut app, &f, &i, Action::VerifyZipEntry), vec![Effect::VerifyZip { path: "/sdcard/pack.zip".into() }]);
+        app.file_job_started(FileTask::VerifyZip { path: "/sdcard/pack.zip".into() });
+        app.file_progress((10, 20), (1, 3), 1);
+        app.file_job_ended(JobEnd::ZipChecked(skyward_install::ZipReport { entries: 3, files: 2, bytes: 17 }), 0);
+        assert_eq!(app.screen(), Screen::FileJob, "the report stays on the page");
+        assert_eq!(&*app.frame(&f, &i).title, "压缩包完整");
+        assert_eq!(app.key(Key::Back, 1000), Vec::new());
+        assert_eq!(app.screen(), Screen::Files);
+        let mut app = App::new(Screen::Install, W, H, PPD);
+        assert!(!app.state.verify_zip);
+        app.act(Action::Toggle(Switch::VerifyZip), 0);
+        assert!(app.state.verify_zip);
+        app.report_zip_failed("CRC mismatch", 100);
+        assert_eq!(toast(&app), Some("压缩包校验失败，已停止刷机：CRC mismatch"));
     }
 
     #[test]

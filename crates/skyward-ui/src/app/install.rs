@@ -444,6 +444,12 @@ impl App {
         self.report(text, now);
     }
 
+    /// Tell the user a zip package did not pass its CRC check before install.
+    pub fn report_zip_failed(&mut self, why: &str, now: u64) {
+        let text = texts::install::zip_bad(self.state.lang, why);
+        self.report(&text, now);
+    }
+
     /// Tell the user the pre-flash backup could not be written.
     pub fn report_backup_failed(&mut self, now: u64) {
         let text = self.state.lang.pick(texts::install::BACKUP_FAILED);

@@ -162,6 +162,7 @@ impl App {
                     Switch::AutoReboot => &mut self.state.auto_reboot,
                     Switch::BackupBeforeFlash => &mut self.state.backup_before_flash,
                     Switch::VerifyDigest => &mut self.state.verify_digest,
+                    Switch::VerifyZip => &mut self.state.verify_zip,
                     Switch::CleanAfterFlash => &mut self.state.clean_after_flash,
                     Switch::AvbAfterFlash => &mut self.state.avb_after_flash,
                     Switch::ShowPassword => &mut self.state.show_password,
@@ -394,6 +395,8 @@ impl App {
             }
             Action::EditEntry => return vec![Effect::OpenText(self.entry_path())],
             Action::HashEntry => return vec![Effect::HashFile { path: self.entry_path() }],
+            Action::VerifyZipEntry => return vec![Effect::VerifyZip { path: self.entry_path() }],
+            Action::ListZipEntry => return vec![Effect::ListZip { path: self.entry_path() }],
             Action::RestoreKernel => {
                 if let Some(way) = self.state.kernel_way_back.clone() {
                     return self.install_opened(way.path, way.size, now);

@@ -29,6 +29,7 @@ pub(super) fn sidebar_section(screen: Screen, of_restore: bool) -> Option<Screen
         | Screen::NewFile
         | Screen::Clash
         | Screen::FileJob
+        | Screen::ZipList
         | Screen::DeleteEntries
         | Screen::Terminal
         | Screen::Relabel

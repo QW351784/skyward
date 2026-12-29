@@ -1766,6 +1766,7 @@ fn job_end(end: filework::End) -> JobEnd {
         filework::End::Stopped => JobEnd::Stopped,
         filework::End::Failed(why) => JobEnd::Failed(why),
         filework::End::Hashed(digest) => JobEnd::Hashed(digest),
+        filework::End::ZipChecked(report) => JobEnd::ZipChecked(report),
     }
 }
 
@@ -2819,6 +2820,20 @@ impl Pages<'_> {
     /// Check a package's SHA-256 sidecar and make a pre-flash backup
     /// when those settings are on, before the installer opens it.
     fn before_package(&mut self, file: &Path, now: u64) -> Result<()> {
+        if self.app.state.verify_zip
+            && file.extension().and_then(|ext| ext.to_str()).is_some_and(|ext| ext.eq_ignore_ascii_case("zip"))
+        {
+            match skyward_install::verify_zip(file, &|| false, &mut |_| {}) {
+                Ok(_) => {}
+                Err(e) => {
+                    let why = format!("{e:#}");
+                    let _ = skyward_sys::kmsg(&format!("ZIP integrity check failed for {}: {why}", file.display()));
+                    self.app.report_zip_failed(&why, now);
+                    self.abort_package(now);
+                    return Ok(());
+                }
+            }
+        }
         if self.app.state.verify_digest {
             match package_digest_ok(file) {
                 Ok(true) => {}
@@ -3689,6 +3704,15 @@ impl Pages<'_> {
                 ensure!(self.worker.is_none(), "work on files is under way already");
                 self.worker = Some(filework::Worker::start(filework::Task::Hash { path: PathBuf::from(&path) })?);
                 self.app.file_job_started(FileTask::Hash { path });
+            }
+            Effect::VerifyZip { path } => {
+                ensure!(self.worker.is_none(), "work on files is under way already");
+                self.worker = Some(filework::Worker::start(filework::Task::VerifyZip { path: PathBuf::from(&path) })?);
+                self.app.file_job_started(FileTask::VerifyZip { path });
+            }
+            Effect::ListZip { path } => {
+                let outcome = skyward_install::list_zip(Path::new(&path)).map_err(|e| format!("{e:#}"));
+                self.app.zip_listed(path, outcome, now);
             }
             Effect::StopJob => self.worker.as_ref().context("there is no work on files to stop")?.stop(),
             // Root solutions and their modules: read under /data/adb, which

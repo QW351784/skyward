@@ -8,7 +8,10 @@ pub mod asked;
 pub mod auth;
 pub mod blockmap;
 pub mod archive;
-pub use archive::{extract_zip, verify_sha256_sidecar, ExtractCancelled, ExtractProgress};
+pub use archive::{
+    extract_zip, list_zip, verify_sha256_sidecar, verify_zip, ExtractCancelled, ExtractProgress, ZipEntry,
+    ZipListing, ZipReport, ZIP_LIST_LIMIT,
+};
 pub mod commands;
 pub mod fuse;
 pub mod image;

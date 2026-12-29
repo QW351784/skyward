@@ -27,6 +27,8 @@ pub enum Task {
     Relabel { rules: Vec<PathBuf> },
     /// Read a file once and give its SHA-256 as lowercase hexadecimal.
     Hash { path: PathBuf },
+    /// Read a zip archive through and check every entry's CRC.
+    VerifyZip { path: PathBuf },
 }
 
 #[derive(Clone)]
@@ -37,6 +39,8 @@ pub enum End {
     Failed(String),
     /// The SHA-256 of the file read, in lowercase hexadecimal.
     Hashed(String),
+    /// Every entry of a zip passed its CRC check, with what was checked.
+    ZipChecked(skyward_install::ZipReport),
 }
 
 #[derive(Clone)]
@@ -89,6 +93,18 @@ impl Worker {
                 }
                 Task::Relabel { rules } => relabel::run(&rules, &stop, &mut |r| report(Event::Relabeling(r))).map(|_| End::Done),
                 Task::Hash { path } => hash_file(&path, &stop, &mut progress).map(End::Hashed),
+                Task::VerifyZip { path } => {
+                    let mut p = |e: skyward_install::ExtractProgress| {
+                        progress(Progress {
+                            bytes: e.bytes,
+                            total_bytes: e.total_bytes,
+                            entries: e.finished,
+                            total_entries: e.total_entries,
+                            finished: e.finished,
+                        });
+                    };
+                    skyward_install::verify_zip(&path, &|| stop.load(Ordering::Relaxed), &mut p).map(End::ZipChecked)
+                }
             };
             // Work that stops or fails shows how far it came in the end.
             if let Some(event) = last {

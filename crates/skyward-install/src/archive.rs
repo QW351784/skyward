@@ -67,6 +67,108 @@ pub fn verify_sha256_sidecar(archive: &Path) -> Result<Option<bool>> {
     Ok(Some(actual == expected))
 }
 
+/// One entry of a zip archive, as listing it reads the central directory.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ZipEntry {
+    pub name: String,
+    /// Uncompressed bytes the entry holds.
+    pub size: u64,
+    /// Bytes it takes in the archive.
+    pub compressed: u64,
+    pub dir: bool,
+}
+
+/// A zip archive's entries and how many it holds in all, listing at most
+/// [`ZIP_LIST_LIMIT`] of them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ZipListing {
+    pub entries: Vec<ZipEntry>,
+    pub total: u64,
+}
+
+/// The most entries listing a zip shows.
+pub const ZIP_LIST_LIMIT: usize = 500;
+
+/// What checking every entry of a zip against its CRC found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ZipReport {
+    /// Entries in all, folders included.
+    pub entries: u64,
+    /// Entries that hold bytes.
+    pub files: u64,
+    /// Uncompressed bytes read and checked.
+    pub bytes: u64,
+}
+
+/// Read the central directory of `archive` and list its entries, at most
+/// [`ZIP_LIST_LIMIT`] of them, with how many it holds in all.
+pub fn list_zip(archive: &Path) -> Result<ZipListing> {
+    let file = File::open(archive).with_context(|| format!("open {}", archive.display()))?;
+    let mut zip = zip::ZipArchive::new(file).with_context(|| format!("read {}", archive.display()))?;
+    let total = zip.len() as u64;
+    let mut entries = Vec::with_capacity(zip.len().min(ZIP_LIST_LIMIT));
+    for i in 0..zip.len().min(ZIP_LIST_LIMIT) {
+        let entry = zip.by_index(i).with_context(|| format!("read entry {i} of {}", archive.display()))?;
+        entries.push(ZipEntry {
+            name: entry.name().map(|n| n.into_owned()).unwrap_or_else(|_| format!("entry {i}")),
+            size: entry.size(),
+            compressed: entry.compressed_size(),
+            dir: entry.is_dir(),
+        });
+    }
+    Ok(ZipListing { entries, total })
+}
+
+/// Read every entry of `archive` through to its end and check each against
+/// the CRC the archive records, leaving nothing on disk. `cancelled` is
+/// asked between chunks; `progress` hears how many entries are finished
+/// and how many uncompressed bytes went through.
+pub fn verify_zip(
+    archive: &Path,
+    cancelled: &dyn Fn() -> bool,
+    progress: &mut dyn FnMut(ExtractProgress),
+) -> Result<ZipReport> {
+    let file = File::open(archive).with_context(|| format!("open {}", archive.display()))?;
+    let mut zip = zip::ZipArchive::new(file).with_context(|| format!("read {}", archive.display()))?;
+    let total_entries = zip.len() as u64;
+    let mut total_bytes = 0u64;
+    for i in 0..zip.len() {
+        let entry = zip.by_index(i).with_context(|| format!("read entry {i} of {}", archive.display()))?;
+        if !entry.is_dir() {
+            total_bytes = total_bytes.saturating_add(entry.size());
+        }
+    }
+    let mut bytes = 0u64;
+    let mut files = 0u64;
+    let mut buf = vec![0u8; 1 << 20];
+    progress(ExtractProgress { bytes, total_bytes, finished: 0, total_entries });
+    for (finished, i) in (0..zip.len()).enumerate() {
+        let finished = finished as u64;
+        if cancelled() {
+            return Err(ExtractCancelled.into());
+        }
+        let mut entry = zip.by_index(i).with_context(|| format!("read entry {i} of {}", archive.display()))?;
+        let shown = entry.name().map(|n| n.into_owned()).unwrap_or_else(|_| format!("entry {i}"));
+        if !entry.is_dir() {
+            files += 1;
+            loop {
+                if cancelled() {
+                    return Err(ExtractCancelled.into());
+                }
+                let read = match entry.read(&mut buf) {
+                    Ok(0) => break,
+                    Ok(read) => read,
+                    Err(e) => return Err(e).with_context(|| format!("read {shown} in {}", archive.display())),
+                };
+                bytes = bytes.saturating_add(read as u64);
+                progress(ExtractProgress { bytes, total_bytes, finished, total_entries });
+            }
+        }
+        progress(ExtractProgress { bytes, total_bytes, finished: finished + 1, total_entries });
+    }
+    Ok(ZipReport { entries: total_entries, files, bytes })
+}
+
 /// Unpack `archive` into `into`, which must not exist yet. `cancelled`
 /// is asked between chunks; `progress` hears how far it has come.
 pub fn extract_zip(
@@ -204,5 +306,32 @@ mod tests {
         wrong.replace_range(0..1, if digest.starts_with('0') { "1" } else { "0" });
         fs::write(dir.path().join("pack.zip.sha256"), wrong).unwrap();
         assert_eq!(verify_sha256_sidecar(&file).unwrap(), Some(false));
+    }
+
+    #[test]
+    fn zips_are_listed_and_verified_whole_and_a_corrupt_one_fails() {
+        let dir = tempfile::tempdir().unwrap();
+        let zip = dir.path().join("pack.zip");
+        archive(&zip);
+        let listing = list_zip(&zip).unwrap();
+        assert_eq!(listing.total, 3);
+        let names: Vec<&str> = listing.entries.iter().map(|e| e.name.as_str()).collect();
+        assert_eq!(names, ["hello.txt", "sub/", "sub/a.bin"]);
+        assert_eq!((listing.entries[0].size, listing.entries[0].dir), (13, false));
+        assert!(listing.entries[1].dir);
+        assert_eq!(listing.entries[2].size, 4);
+        let mut seen = Vec::new();
+        let report = verify_zip(&zip, &|| false, &mut |p| seen.push(p)).unwrap();
+        assert_eq!(report, ZipReport { entries: 3, files: 2, bytes: 17 });
+        let last = seen.last().unwrap();
+        assert_eq!((last.finished, last.total_entries, last.bytes), (3, 3, 17));
+        let why = verify_zip(&zip, &|| true, &mut |_| {}).unwrap_err();
+        assert!(why.is::<ExtractCancelled>(), "{why:#}");
+        let mut data = fs::read(&zip).unwrap();
+        let at = data.windows(b"hello skyward".len()).position(|w| w == b"hello skyward").unwrap();
+        data[at] = b'H';
+        fs::write(&zip, data).unwrap();
+        let why = verify_zip(&zip, &|| false, &mut |_| {}).unwrap_err();
+        assert!(format!("{why:#}").contains("hello.txt"), "{why:#}");
     }
 }

@@ -37,6 +37,8 @@ pub enum Switch {
     BackupBeforeFlash,
     /// Check the package against a .sha256 sidecar before installing.
     VerifyDigest,
+    /// Read every entry of a zip package and check its CRC before installing.
+    VerifyZip,
     /// Clear caches and junk after a successful flash.
     CleanAfterFlash,
     /// Disable AVB verification and dm-verity after a successful flash.

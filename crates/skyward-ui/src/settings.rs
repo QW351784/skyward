@@ -92,6 +92,9 @@ pub struct Install {
     pub backup_before_flash: bool,
     /// Check a package against its .sha256/.sha256sum sidecar first.
     pub verify_digest: bool,
+    /// Read every entry of a zip package before installing it and check
+    /// each against its CRC.
+    pub verify_zip: bool,
     /// Empty caches and junk after a successful flash.
     pub clean_after_flash: bool,
     /// Disable AVB verification and dm-verity after a successful flash.
@@ -172,6 +175,7 @@ impl Settings {
                 auto_reboot: state.auto_reboot,
                 backup_before_flash: state.backup_before_flash,
                 verify_digest: state.verify_digest,
+                verify_zip: state.verify_zip,
                 clean_after_flash: state.clean_after_flash,
                 avb_after_flash: state.avb_after_flash,
             },
@@ -247,6 +251,7 @@ impl Settings {
         state.auto_reboot = self.install.auto_reboot;
         state.backup_before_flash = self.install.backup_before_flash;
         state.verify_digest = self.install.verify_digest;
+        state.verify_zip = self.install.verify_zip;
         state.clean_after_flash = self.install.clean_after_flash;
         state.avb_after_flash = self.install.avb_after_flash;
         state.backup = picked(&self.backup.parts, &PARTS);

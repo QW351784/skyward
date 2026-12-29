@@ -207,6 +207,10 @@ pub struct State {
     pub super_partitions: Option<Result<SuperSpace, String>>,
     /// The partition whose page the super partition page opened.
     pub super_chosen: usize,
+    /// The zip archive whose entries the zip contents page shows, and the
+    /// listing read from its central directory.
+    pub zip_path: String,
+    pub zip_listing: Option<skyward_install::ZipListing>,
     /// The maintenance tool whose page the tools page opened.
     pub tool_chosen: Tool,
     /// The physical partitions under by-name, as the runtime last read
@@ -303,6 +307,9 @@ pub struct State {
     /// Check a package against a .sha256/.sha256sum file beside it before
     /// installing.
     pub verify_digest: bool,
+    /// Read every entry of a zip package before installing it, checking
+    /// each against its CRC in the archive.
+    pub verify_zip: bool,
     /// Empty caches and junk after a successful install or flash queue.
     pub clean_after_flash: bool,
     /// Turn AVB verification and dm-verity off after a successful install.
@@ -511,6 +518,8 @@ impl Default for State {
             avb: None,
             super_partitions: None,
             super_chosen: 0,
+            zip_path: String::new(),
+            zip_listing: None,
             tool_chosen: Tool::Lockscreen,
             part_images: None,
             part_chosen: 0,
@@ -551,6 +560,7 @@ impl Default for State {
             auto_reboot: false,
             backup_before_flash: false,
             verify_digest: false,
+            verify_zip: false,
             clean_after_flash: false,
             avb_after_flash: false,
             reflash: None,

@@ -884,6 +884,8 @@ clean_after_flash = "Clear caches after flashing"
 avb_after_flash = "Disable AVB verification after flashing"
 digest_bad = "The package failed its SHA-256 check; flashing stopped"
 backup_failed = "The pre-flash backup failed; check free storage"
+verify_zip = "Check archive integrity before flashing"
+zip_bad = "Archive check failed, flashing stopped: {why}"
 [install.title]
 from_computer = "Install from a computer"
 from_wlan = "Install over Wi-Fi"
@@ -1327,6 +1329,10 @@ output = "Program output"
 
 # The file manager, and the pages of one file or folder.
 [files]
+zip_empty = "The archive holds no entries."
+zip_contents = "View archive contents"
+verify_zip = "Test archive integrity"
+zip_truncated = "Showing the first {shown} of {total} entries."
 hash = "Calculate SHA-256"
 copy_here = "Copy here"
 move_here = "Move here"
@@ -1462,6 +1468,16 @@ keep_both_note_several = "Gives these new names"
 
 # Copying, moving or deleting under way, and how it ended short.
 [files.job]
+zip_checking = "Checking archive"
+zip_incomplete = "Archive check incomplete"
+zip_stopped = "Stopped. The archive was not checked to its end."
+zip_failed = "Archive check failed: {why}"
+checked_of = "{did} of {total} entries checked"
+zip_entries = "Entries"
+zip_files = "Files"
+zip_bytes = "Uncompressed size"
+zip_ok_title = "Archive is intact"
+zip_ok_note = "Every entry passed its CRC check. Nothing was changed."
 hashing = "Calculating SHA-256"
 hash_incomplete = "Hashing incomplete"
 hash_stopped = "Stopped. The digest was not finished."

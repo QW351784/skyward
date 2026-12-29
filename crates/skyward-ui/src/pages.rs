@@ -126,6 +126,7 @@ pub fn render(screen: Screen, cx: &Ctx) -> Frame {
         Screen::NewFile => new_file(cx),
         Screen::Clash => clash(cx),
         Screen::FileJob => file_job(cx),
+        Screen::ZipList => zip_contents(cx),
         Screen::DeleteEntries => delete_entries(cx),
         Screen::Wlan => wlan(cx),
         Screen::WlanPassword => wlan_password(cx),
@@ -1121,6 +1122,7 @@ pub fn install(cx: &Ctx) -> Frame {
         (texts::install::AUTO_REBOOT, cx.state.auto_reboot, Switch::AutoReboot),
         (texts::install::BACKUP_BEFORE_FLASH, cx.state.backup_before_flash, Switch::BackupBeforeFlash),
         (texts::install::VERIFY_DIGEST, cx.state.verify_digest, Switch::VerifyDigest),
+        (texts::install::VERIFY_ZIP, cx.state.verify_zip, Switch::VerifyZip),
         (texts::install::CLEAN_AFTER_FLASH, cx.state.clean_after_flash, Switch::CleanAfterFlash),
         (texts::install::AVB_AFTER_FLASH, cx.state.avb_after_flash, Switch::AvbAfterFlash),
     ];
@@ -2973,7 +2975,7 @@ pub fn relabel(cx: &Ctx) -> Frame {
         Some(JobEnd::Done) => repair.complete(l),
         Some(JobEnd::Stopped) => l.pick(texts::common::STOPPED).into(),
         Some(JobEnd::Failed(_)) => repair.failed(l),
-        Some(JobEnd::Hashed(_)) => unreachable!("relabeling gives no digest"),
+        Some(JobEnd::Hashed(_)) | Some(JobEnd::ZipChecked(_)) => unreachable!("relabeling gives no digest or zip check"),
     };
     let detail = match (job.total, job.checked) {
         (0, _) if job.outcome.is_none() => l.pick(texts::installing::GETTING_READY).to_string(),
@@ -2995,7 +2997,7 @@ pub fn relabel(cx: &Ctx) -> Frame {
                 JobEnd::Done => texts::relabel::changed(l, changed),
                 JobEnd::Stopped => texts::relabel::stopped(l, changed),
                 JobEnd::Failed(why) => texts::relabel::failed(l, why),
-                JobEnd::Hashed(_) => unreachable!("relabeling gives no digest"),
+                JobEnd::Hashed(_) | JobEnd::ZipChecked(_) => unreachable!("relabeling gives no digest or zip check"),
             };
             let y = widgets::footnote(&mut c, t, f, y, &note);
             let finish = widgets::list(&mut c, t, f, y + t.m.card_gap, &[Row::new(l.pick(texts::common::DONE)).trail(Trail::None)]);
@@ -3907,6 +3909,10 @@ pub fn file_info(cx: &Ctx) -> Frame {
     if e.kind == FileKind::File {
         let zip = Path::new(&e.name).extension().is_some_and(|ext| ext.eq_ignore_ascii_case("zip"));
         if zip {
+            rows.push(Row::new(l.pick(texts::files::ZIP_CONTENTS)));
+            acts.push(Action::ListZipEntry);
+            rows.push(Row::new(l.pick(texts::files::VERIFY_ZIP)));
+            acts.push(Action::VerifyZipEntry);
             rows.push(Row::new(l.pick(texts::files::EXTRACT)));
             acts.push(Action::ExtractEntry);
         }
@@ -4107,6 +4113,7 @@ pub fn file_job(cx: &Ctx) -> Frame {
         (Some((_, entries)), FileTask::Move { .. }) => (said::moved_items(l, entries.0, entries.1), share(entries)),
         (Some((_, entries)), FileTask::Delete { .. }) => (said::deleted_items(l, entries.0, entries.1), share(entries)),
         (Some((bytes, _)), FileTask::Hash { .. }) => (said::hashed_of(l, fmt::file_size(bytes.0), fmt::file_size(bytes.1)), share(bytes)),
+        (Some((_, entries)), FileTask::VerifyZip { .. }) => (said::checked_of(l, entries.0, entries.1), share(entries)),
     };
     let mut c = page(cx);
     let top = t.m.content_top;
@@ -4126,18 +4133,32 @@ pub fn file_job(cx: &Ctx) -> Frame {
             let finish = widgets::list(&mut c, t, f, y + t.m.card_gap, &[Row::new(l.pick(texts::common::DONE)).trail(Trail::None)]);
             out.extend(hits(&finish.rows, &[Action::Back]));
         }
+        Some(JobEnd::ZipChecked(report)) if matches!(job.task, FileTask::VerifyZip { .. }) => {
+            let facts = [
+                (l.pick(said::ZIP_ENTRIES), texts::files::line::items(l, report.entries)),
+                (l.pick(said::ZIP_FILES), texts::files::line::items(l, report.files)),
+                (l.pick(said::ZIP_BYTES), fmt::bytes(report.bytes)),
+            ];
+            let y = widgets::info_card(&mut c, t, f, y + t.m.card_gap, &facts);
+            let y = widgets::footnote(&mut c, t, f, y, l.pick(said::ZIP_OK_NOTE));
+            let finish = widgets::list(&mut c, t, f, y + t.m.card_gap, &[Row::new(l.pick(texts::common::DONE)).trail(Trail::None)]);
+            out.extend(hits(&finish.rows, &[Action::Back]));
+        }
         Some(end) => {
             let why = match (end, &job.task) {
                 (JobEnd::Stopped, FileTask::Copy { .. } | FileTask::Extract { .. }) => l.pick(said::COPY_STOPPED).to_string(),
                 (JobEnd::Stopped, FileTask::Move { .. }) => l.pick(said::MOVE_STOPPED).to_string(),
                 (JobEnd::Stopped, FileTask::Delete { .. }) => l.pick(said::DELETE_STOPPED).to_string(),
                 (JobEnd::Stopped, FileTask::Hash { .. }) => l.pick(said::HASH_STOPPED).to_string(),
+                (JobEnd::Stopped, FileTask::VerifyZip { .. }) => l.pick(said::ZIP_STOPPED).to_string(),
                 (JobEnd::Failed(why), FileTask::Copy { .. } | FileTask::Extract { .. }) => said::copy_failed(l, why),
                 (JobEnd::Failed(why), FileTask::Move { .. }) => said::move_failed(l, why),
                 (JobEnd::Failed(why), FileTask::Delete { .. }) => said::delete_failed(l, why),
                 (JobEnd::Failed(why), FileTask::Hash { .. }) => said::hash_failed(l, why),
+                (JobEnd::Failed(why), FileTask::VerifyZip { .. }) => said::zip_failed(l, why),
                 (JobEnd::Done, _) => unreachable!("work done leaves its page"),
                 (JobEnd::Hashed(_), _) => unreachable!("a digest is shown on the page that asked for it"),
+                (JobEnd::ZipChecked(_), _) => unreachable!("a zip check is shown on the page that asked for it"),
             };
             // Of several entries, how many the work was through with and
             // how many it left, the one it was on among them.
@@ -4148,6 +4169,7 @@ pub fn file_job(cx: &Ctx) -> Frame {
                     FileTask::Move { .. } => (said::MOVED, said::NOT_MOVED),
                     FileTask::Delete { .. } => (said::DELETED, said::NOT_DELETED),
                     FileTask::Hash { .. } => unreachable!("hashing covers one file"),
+                    FileTask::VerifyZip { .. } => unreachable!("checking a zip covers one file"),
                 };
                 let rest = paths.len() as u64 - job.finished;
                 let facts = [(l.pick(did), texts::files::line::items(l, job.finished)), (l.pick(left), texts::files::line::items(l, rest))];
@@ -4162,6 +4184,9 @@ pub fn file_job(cx: &Ctx) -> Frame {
         (FileTask::Hash { .. }, Some(JobEnd::Hashed(_))) => said::HASH_TITLE,
         (FileTask::Hash { .. }, None) => said::HASHING,
         (FileTask::Hash { .. }, Some(_)) => said::HASH_INCOMPLETE,
+        (FileTask::VerifyZip { .. }, Some(JobEnd::ZipChecked(_))) => said::ZIP_OK_TITLE,
+        (FileTask::VerifyZip { .. }, None) => said::ZIP_CHECKING,
+        (FileTask::VerifyZip { .. }, Some(_)) => said::ZIP_INCOMPLETE,
         (FileTask::Copy { .. } | FileTask::Extract { .. }, None) => said::COPYING,
         (FileTask::Copy { .. } | FileTask::Extract { .. }, Some(_)) => said::COPY_INCOMPLETE,
         (FileTask::Move { .. }, None) => said::MOVING,
@@ -4170,6 +4195,41 @@ pub fn file_job(cx: &Ctx) -> Frame {
         (FileTask::Delete { .. }, Some(_)) => said::DELETE_INCOMPLETE,
     });
     Frame { back: job.outcome.is_some(), ..Frame::new(t, c, out, title, top) }
+}
+
+/// The entries of the zip archive the file page opened, read from its
+/// central directory: names with each file's uncompressed size, and how
+/// many entries there are in all when only the first are listed.
+pub fn zip_contents(cx: &Ctx) -> Frame {
+    let (t, f, s, l) = (cx.t, cx.f, cx.state, cx.state.lang);
+    let Some(listing) = &s.zip_listing else { unreachable!("the zip contents page opens from a listing read") };
+    let mut c = long_page(cx);
+    let top = t.m.content_top;
+    let name = Path::new(&s.zip_path).file_name().map_or_else(|| s.zip_path.clone(), |n| n.to_string_lossy().into_owned());
+    let facts = [
+        (l.pick(texts::files::NAME), name),
+        (l.pick(texts::common::LOCATION), s.zip_path.clone()),
+        (l.pick(texts::files::job::ZIP_ENTRIES), texts::files::line::items(l, listing.total)),
+    ];
+    let y = widgets::info_card(&mut c, t, f, top, &facts);
+    let sizes: Vec<String> = listing.entries.iter().map(|e| fmt::bytes(e.size)).collect();
+    let rows: Vec<Row> = listing
+        .entries
+        .iter()
+        .zip(&sizes)
+        .map(|(e, size)| match e.dir {
+            true => Row::new(&e.name).trail(Trail::None),
+            false => Row::new(&e.name).subtitle(size).trail(Trail::None),
+        })
+        .collect();
+    let mut y = match rows.is_empty() {
+        true => widgets::footnote(&mut c, t, f, y + t.m.card_gap, l.pick(texts::files::ZIP_EMPTY)),
+        false => widgets::list(&mut c, t, f, y + t.m.card_gap, &rows).bottom,
+    };
+    if (listing.entries.len() as u64) < listing.total {
+        y = widgets::footnote(&mut c, t, f, y, &texts::files::zip_truncated(l, listing.entries.len() as u64, listing.total));
+    }
+    Frame::new(t, fit(c, t, y), Vec::new(), l.pick(texts::files::ZIP_CONTENTS), top)
 }
 
 /// A shell on a terminal: the screen it writes, the keys a phone keyboard
