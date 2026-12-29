@@ -5,8 +5,8 @@
 
 - 上游基线：`kirklin/skyward` v0.6.1（`99785c2`，2026-12-12）
 - 本仓库：`QW351784/skyward`，分支 `fusion`
-- 主机测试：`skyward-ui` **547 通过 / 0 失败**，`skyward-block` 54、`skyward-vab` 16、`skyward-lp` 18、`skyward-crypto` 58、`skyward-install` 204、`skyward-pack` 12 通过；主机与 Android 目标严格 clippy 零警告。
-- 构建：GitHub Actions `Build` 工作流自动构建全机型；交付包为 `socrates`（Redmi K60 Pro，OS3.0.304.0.WMKCNXM）。
+- 主机测试：`skyward-ui` **549 通过 / 0 失败**，`skyward-block` 54、`skyward-vab` 16、`skyward-lp` 19、`skyward-crypto` 58、`skyward-install` 204、`skyward-pack` 12 通过；主机与 Android 目标严格 clippy 零警告。
+- 构建：GitHub Actions 仍为 disabled，本轮只在云主机本地重建 `dipper`（小米 8）与 `lmi`（Redmi K30 Pro）两个镜像（提交 `43461c9`）。
 
 ## 1. 对照矩阵
 
@@ -58,7 +58,14 @@
 |---|------|------|----------|------|
 | 17 | **super 分区表备份与恢复** | TWRP / 第三方改分区表时的 `bak-super.img` 回滚思路 | `skyward-lp::{backup_region,restore_region}`；`skyward/src/settings.rs::{read_super_metadata,write_super_metadata}`；`app/superpart.rs`；`pages.rs::super_partitions`；`ui.rs::{backup_super_table,restore_super_table}` | 把 super 开头的 geometry 与所有槽位 metadata 原样保存到 recovery 存储（`/metadata/skyward/super-metadata.img`，没有 metadata 时放 `/cache/skyward/super-metadata.img`），覆盖回滚全部槽位；恢复前逐槽校验至少一份 metadata 可解析，拒绝损坏备份，A/B 还有未合并更新快照时拒绝恢复。只改分区表，不备份任何分区数据；恢复后需重启，UI 会立即重新读取分区表。逻辑分区扩容前会自动先备份当前表。入口：高级 → 超级分区扩容 → 备份 super 分区表 / 滑动恢复分区表。 |
 
-### 1.7 调研到但**尚未**移植的功能与原因
+### 1.7 第八轮（指定大小扩容 / 文件 SHA-256）
+
+| # | 功能 | 来源 | 实现位置 | 说明 |
+|---|------|------|----------|------|
+| 18 | **逻辑分区自定义目标大小扩容** | TWRP 分区工具 / lptools / `resize` 工具思路 | `skyward-lp::grow_to`；`skyward-vab::grow_partition_to`；`app/superpart.rs::super_resize_typed`；`pages.rs::super_resize`；`ui.rs::grow_super(name, target)` | super 内逻辑分区详情页新增「自定义大小」入口，数字键盘输入目标 MiB（初值为最大可扩容容量）；校验必须大于当前大小且不超过 `room` 上限。滑动确认后先自动备份分区表，再按目标字节（按 logical block 向上取整）修改当前槽位 metadata、重映射，并对 ext4/f2fs 扩容文件系统；erofs 只扩分区边界并提示原因。原来的「滑动扩到最大」保持不变。 |
+| 19 | **文件 SHA-256 计算** | TWRP / 第三方 Recovery 的文件 Digest / 校验功能 | `skyward/src/filework.rs::{Task::Hash,hash_file}`；`app/manager.rs::{FileTask::Hash,JobEnd::Hashed}`；`pages.rs::{file_info,file_job}`；`ui.rs::Effect::HashFile` | 文件详情页对普通文件新增「计算 SHA-256」。后台线程按 1 MiB 分块读取并显示字节进度，可随时停止；完成后停留在任务页，用小写十六进制展示 64 位摘要，点「完成」返回文件列表。只读文件，不修改内容；其他操作仍走原任务页。 |
+
+### 1.8 调研到但**尚未**移植的功能与原因
 
 调研来源：LR.Team / wzsx150 修改版 TWRP（联想社区、MIUI 社区帖）、OrangeFox Wiki / changelog、XDA 修改版 TWRP 与 30 项一键工具帖、DFE-NEO / RO2RW 教程、TWRP 3.7.1 官方更新日志与 4PDA 功能清单。
 
@@ -74,7 +81,7 @@
 | `rm -rf` 代替格式化、反转底排按钮、跳过备份空间检测 | LR.Team / TWRP 设置 | 属于行为偏好设置；其中 `rm -rf` 会绕过文件系统重建语义，不默认移植。24 小时制已固定为 24 小时格式。 |
 | Android 17 QPR2 Synthetic Password v4 解密 | OrangeFox R12.0_10 | 属 `skyward-crypto` 密钥派生兼容，需对照 OrangeFox C++ 并用真机加密 data 验收。 |
 
-> 结论：通用、可回退的功能已分轮合入 17 项；仍需改机型私有分区/内核 gadget 或需要真机加密分区验收的项目逐条列在上表，没有用假按钮冒充完成。
+> 结论：通用、可回退的功能已分轮合入 19 项；仍需改机型私有分区/内核 gadget 或需要真机加密分区验收的项目逐条列在上表，没有用假按钮冒充完成。
 
 ## 2. 第二轮改动地图
 
@@ -250,3 +257,22 @@ Cargo.toml                               13 个核心库启用 opt-level = 3，�
 | 严格 clippy | 主机与 Android 目标均零警告 |
 | ARM64 release 主程序 | 12,282,912 → 12,298,624 字节（+15,712）；dipper 压缩 ramdisk 34,192,049 → 34,198,958，lmi 34,645,609 → 34,651,369；64 MiB dipper 分区余量仍约 7.1 MiB |
 | 镜像重建 | 仅云主机本地构建 dipper/lmi，GitHub Actions 仍为 disabled（见第 7 节） |
+
+## 9. 第八轮：逻辑分区指定大小扩容与文件 SHA-256
+
+第八轮补上两类实用操作：super 内逻辑分区不再只能一键扩到最大，可以按 MiB 输入想要的大小；文件管理器可以直接对普通文件计算 SHA-256 摘要。
+
+- `skyward-lp::grow_to(super_dev, slot, name, bytes)`：校验目标 `bytes` 按 logical block 向上取整后大于当前大小且不超过 `room`，只修改并写回当前槽位 metadata，不触碰任何分区数据。`skyward-vab::grow_partition_to` 复用原有卸载、guard 检查、dm 重载与 `finish_growing` 流程。
+- 自定义扩容入口在「高级 → 超级分区扩容 → 选分区 → 自定义大小」，页面显示当前大小与最大容量，只接受数字输入；无效输入分别提示为空、小于等于当前、超过上限。确认后与一键扩容一样先自动备份 super 分区表，再修改 metadata 并扩展支持原地扩容的 ext2/3/4、f2fs 文件系统。
+- `filework::Task::Hash` 用 `sha2::Sha256` 以 1 MiB 缓冲读取文件，每块之间检查停止标志，并通过进度事件报告已读/总字节；`JobEnd::Hashed` 把摘要送回 `FileJob` 页面以独立信息卡显示。新增 `FileTask::Hash`、`Action::HashEntry`、`Effect::HashFile`，15 种语言加入 14 个新文案键并通过字体字形覆盖测试。
+
+### 9.1 验证（第八轮）
+
+| 检查 | 结果 |
+|------|------|
+| `cargo test --locked --offline -p skyward-ui` | 549 通过（新增自定义扩容输入校验/返回页测试、文件信息页哈希入口与摘要停留测试） |
+| `cargo test --locked --offline -p skyward-lp --test ishtar` | 19 通过（新增 `grow_to` 指定大小、过小/过大拒绝测试） |
+| `cargo test --locked --offline -p skyward-vab -p skyward-install -p skyward-block -p skyward-crypto` | 16 / 204 / 54 / 58 全部通过 |
+| 严格 clippy | `cargo clippy --workspace --all-targets -- -D warnings` 与 Android `cargo ndk ... clippy --workspace --all-targets -- -D warnings` 均零警告 |
+| ARM64 release 主程序 | 12,298,624 → 12,322,648 字节（+24,024，SHA-256 `a4f9962d7c75d7a42eb5733ff5a0b4b36c679f58b0ba18d10d8f6da3c60ce22c`）；dipper 压缩 ramdisk 34,198,958 → 34,211,660，lmi 34,651,369 → 34,662,139 |
+| 镜像重建 | 提交 `43461c9`：dipper `.img` 67,108,864 字节 / SHA-256 `d40baaddf619e2335fd076ae6a07435fcef21e36d679e109a729f8aef8672f78`，zip 50,727,535 字节 / SHA-256 `d6d8de659825b39929284d1c16fed4be117cafc8797b33dbe84a796bdfd13efa`；lmi `.img` 134,217,728 字节 / SHA-256 `c5dc5fc849e1edc1e5763cc60f164823e716aebc33120be589eb821c3859af7e`，zip 58,426,510 字节 / SHA-256 `33f294c5f88a83b4c7fa41ad44dc15d7f16e173a00da7000630db12be7e629ce` |
