@@ -5,8 +5,8 @@
 
 - 上游基线：`kirklin/skyward` v0.6.1（`99785c2`，2026-12-12）
 - 本仓库：`QW351784/skyward`，分支 `fusion`
-- 主机测试：`skyward-ui` **549 通过 / 0 失败**，`skyward-block` 54、`skyward-vab` 16、`skyward-lp` 19、`skyward-crypto` 58、`skyward-install` 204、`skyward-pack` 12 通过；主机与 Android 目标严格 clippy 零警告。
-- 构建：GitHub Actions 仍为 disabled，本轮只在云主机本地重建 `dipper`（小米 8）与 `lmi`（Redmi K30 Pro）两个镜像（提交 `43461c9`）。
+- 主机测试：`skyward-ui` **551 通过 / 0 失败**，`skyward-block` 54、`skyward-vab` 16、`skyward-lp` 19、`skyward-crypto` 58、`skyward-install` 205、`skyward-pack` 12 通过；主机与 Android 目标严格 clippy 零警告。
+- 构建：GitHub Actions 仍为 disabled，本轮只在云主机本地重建 `dipper`（小米 8）与 `lmi`（Redmi K30 Pro）两个镜像（提交 `3d3ef0b`）。
 
 ## 1. 对照矩阵
 
@@ -65,7 +65,14 @@
 | 18 | **逻辑分区自定义目标大小扩容** | TWRP 分区工具 / lptools / `resize` 工具思路 | `skyward-lp::grow_to`；`skyward-vab::grow_partition_to`；`app/superpart.rs::super_resize_typed`；`pages.rs::super_resize`；`ui.rs::grow_super(name, target)` | super 内逻辑分区详情页新增「自定义大小」入口，数字键盘输入目标 MiB（初值为最大可扩容容量）；校验必须大于当前大小且不超过 `room` 上限。滑动确认后先自动备份分区表，再按目标字节（按 logical block 向上取整）修改当前槽位 metadata、重映射，并对 ext4/f2fs 扩容文件系统；erofs 只扩分区边界并提示原因。原来的「滑动扩到最大」保持不变。 |
 | 19 | **文件 SHA-256 计算** | TWRP / 第三方 Recovery 的文件 Digest / 校验功能 | `skyward/src/filework.rs::{Task::Hash,hash_file}`；`app/manager.rs::{FileTask::Hash,JobEnd::Hashed}`；`pages.rs::{file_info,file_job}`；`ui.rs::Effect::HashFile` | 文件详情页对普通文件新增「计算 SHA-256」。后台线程按 1 MiB 分块读取并显示字节进度，可随时停止；完成后停留在任务页，用小写十六进制展示 64 位摘要，点「完成」返回文件列表。只读文件，不修改内容；其他操作仍走原任务页。 |
 
-### 1.8 调研到但**尚未**移植的功能与原因
+### 1.8 第九轮（ZIP 完整性校验与内容清单）
+
+| # | 功能 | 来源 | 实现位置 | 说明 |
+|---|------|------|----------|------|
+| 20 | **ZIP 完整性校验（手动 + 刷前自动）** | TWRP / 第三方 Recovery 的 Zip 校验、Digest 检查思路 | `skyward-install/src/archive.rs::verify_zip`；`filework::Task::VerifyZip`；`app/manager.rs::{FileTask::VerifyZip,JobEnd::ZipChecked}`；`pages.rs::{file_info,file_job}`；`Install.verify_zip`、`Switch::VerifyZip`；`ui.rs::before_package` | 文件详情页对 `.zip` 新增「测试压缩包完整性」：后台按 1 MiB 分块把所有条目读到末尾，由 zip 校验每个条目的 CRC，显示字节/条目进度并可停止；完成后显示条目数、文件数、解压后总大小和通过说明，损坏包停在任务页显示具体失败条目。安装页选项新增「刷前校验压缩包完整性」（默认关闭、随设置保存）：开启后 `before_package` 在打开 `.zip` 安装包前先完整校验，失败时提示原因、停止刷机并暂停队列，行为与 SHA-256 sidecar 校验失败一致。 |
+| 21 | **ZIP 内容清单** | OrangeFox / TWRP 文件管理器查看压缩包内容 | `skyward-install/src/archive.rs::list_zip`；`app/ziplist.rs`、`Screen::ZipList`、`Action::ListZipEntry`、`Effect::ListZip`；`pages.rs::zip_contents` | 文件详情页对 `.zip` 新增「查看压缩包内容」：只读中央目录，不解压不修改任何文件；页面显示压缩包名、路径、条目总数以及每个条目的名称和解压后大小，最多列出前 500 项，超过时提示「仅显示前 N 项，共 M 项」，空压缩包也有明确提示。 |
+
+### 1.9 调研到但**尚未**移植的功能与原因
 
 调研来源：LR.Team / wzsx150 修改版 TWRP（联想社区、MIUI 社区帖）、OrangeFox Wiki / changelog、XDA 修改版 TWRP 与 30 项一键工具帖、DFE-NEO / RO2RW 教程、TWRP 3.7.1 官方更新日志与 4PDA 功能清单。
 
@@ -81,7 +88,7 @@
 | `rm -rf` 代替格式化、反转底排按钮、跳过备份空间检测 | LR.Team / TWRP 设置 | 属于行为偏好设置；其中 `rm -rf` 会绕过文件系统重建语义，不默认移植。24 小时制已固定为 24 小时格式。 |
 | Android 17 QPR2 Synthetic Password v4 解密 | OrangeFox R12.0_10 | 属 `skyward-crypto` 密钥派生兼容，需对照 OrangeFox C++ 并用真机加密 data 验收。 |
 
-> 结论：通用、可回退的功能已分轮合入 19 项；仍需改机型私有分区/内核 gadget 或需要真机加密分区验收的项目逐条列在上表，没有用假按钮冒充完成。
+> 结论：通用、可回退的功能已分轮合入 21 项；仍需改机型私有分区/内核 gadget 或需要真机加密分区验收的项目逐条列在上表，没有用假按钮冒充完成。
 
 ## 2. 第二轮改动地图
 
@@ -276,3 +283,23 @@ Cargo.toml                               13 个核心库启用 opt-level = 3，�
 | 严格 clippy | `cargo clippy --workspace --all-targets -- -D warnings` 与 Android `cargo ndk ... clippy --workspace --all-targets -- -D warnings` 均零警告 |
 | ARM64 release 主程序 | 12,298,624 → 12,322,648 字节（+24,024，SHA-256 `a4f9962d7c75d7a42eb5733ff5a0b4b36c679f58b0ba18d10d8f6da3c60ce22c`）；dipper 压缩 ramdisk 34,198,958 → 34,211,660，lmi 34,651,369 → 34,662,139 |
 | 镜像重建 | 提交 `43461c9`：dipper `.img` 67,108,864 字节 / SHA-256 `d40baaddf619e2335fd076ae6a07435fcef21e36d679e109a729f8aef8672f78`，zip 50,727,535 字节 / SHA-256 `d6d8de659825b39929284d1c16fed4be117cafc8797b33dbe84a796bdfd13efa`；lmi `.img` 134,217,728 字节 / SHA-256 `c5dc5fc849e1edc1e5763cc60f164823e716aebc33120be589eb821c3859af7e`，zip 58,426,510 字节 / SHA-256 `33f294c5f88a83b4c7fa41ad44dc15d7f16e173a00da7000630db12be7e629ce` |
+
+## 10. 第九轮：ZIP 完整性校验与内容清单
+
+第九轮把刷机包检查做得更完整：既能先看压缩包里装了什么，也能在刷入前确认压缩包没有损坏。两项功能都只读 ZIP，不解压到存储、不改动文件系统或分区。
+
+- `skyward-install::verify_zip(archive, cancelled, progress)`：打开归档后按条目逐个读取解压流到 EOF，触发 zip 库的 CRC32 校验；统计条目数、文件数与解压总字节，按 1 MiB 分块检查取消标志并回报进度。损坏条目返回带条目名的上下文错误（如 `read hello.txt in ...`）。
+- `skyward-install::list_zip(archive)`：读取中央目录，返回最多 `ZIP_LIST_LIMIT`（500）个 `ZipEntry { name, size, compressed, dir }` 及完整条目总数 `total`；不读取条目内容。
+- 文件页的 `FileTask::VerifyZip` 复用文件任务页与后台 worker，新增 `JobEnd::ZipChecked(ZipReport)` 结果区，完成/失败/停止分别显示；`Screen::ZipList` 在长页中列出名称和大小，空包与超过 500 项分别提示。
+- 刷前开关：`Install.verify_zip`（设置 JSON 持久化、默认 false）在安装页选项中出现；`before_package` 只对 `.zip` 安装包先调用 `verify_zip`，失败时调用 `report_zip_failed` 并通过既有 `abort_package` 停止当前刷机、暂停队列；`.img` 镜像安装包不受影响。15 种语言补齐 16 个新文案键并通过字体字形覆盖测试。
+
+### 10.1 验证（第九轮）
+
+| 检查 | 结果 |
+|------|------|
+| `cargo test --locked --offline -p skyward-install` | 205 通过（新增 ZIP 列表、整包 CRC 校验、取消及篡改载荷失败测试） |
+| `cargo test --locked --offline -p skyward-ui` | 551 通过（新增 ZIP 列表/校验任务流程、刷前开关与失败提示、压缩包内容页滚动与空包相关测试；15 语言字体覆盖通过） |
+| `cargo test --locked --offline -p skyward-lp -p skyward-vab -p skyward-block -p skyward-crypto` | 19 / 16 / 54 / 58 全部通过 |
+| 严格 clippy | `cargo clippy --workspace --all-targets -- -D warnings` 与 Android `cargo ndk ... clippy --workspace --all-targets -- -D warnings` 均零警告 |
+| ARM64 release 主程序 | 12,322,648 → 12,345,112 字节（+22,464，SHA-256 `22e28c6dffa6031e61d7a6195816e9785c35c9a7cb48ff3c6fd3ab4a27ea5b4c`）；dipper 压缩 ramdisk 34,211,660 → 34,219,359，lmi 34,662,139 → 34,671,930 |
+| 镜像重建 | 提交 `3d3ef0b`：dipper `.img` 67,108,864 字节 / SHA-256 `ef3f56782f54bdef97c650995abdc027d840b5e7e127db135eea748b68ed26`，zip 50,738,473 字节 / SHA-256 `43f7a0a2cb1ba66c23134dd5c6bbe1cec48d0e9c61c85c2cd340c3525a1009ad`；lmi `.img` 134,217,728 字节 / SHA-256 `614eeab550bad30e45fe00cd59c825acc31c1faa39bbd901034f755e32f6d436`，zip 58,431,938 字节 / SHA-256 `be7b183ebafcf29a50063ece3a2cd38ef035991967cb76d7639805c081feeb2a` |
