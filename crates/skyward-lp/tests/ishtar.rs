@@ -372,3 +372,24 @@ fn restore_region_refuses_a_backup_with_damaged_metadata() {
     assert!(skyward_lp::restore_region(&path, short).is_err());
     std::fs::remove_file(&path).unwrap();
 }
+
+#[test]
+fn grows_a_partition_to_the_size_asked_for_and_refuses_outside_its_room() {
+    let path = whole("to-size");
+    let before_a = read(&path, 0).unwrap();
+    let before_b = read(&path, 1).unwrap();
+    let held = before_b.partition("vendor_b").unwrap().bytes();
+    let room = before_b.room("vendor_b").unwrap();
+    let target = (held + (2 << 20)).div_ceil(4096) * 4096;
+    assert!(target > held && target < room, "the fixture leaves room between the two");
+    let (written, grown) = skyward_lp::grow_to(&path, 1, "vendor_b", target).unwrap();
+    assert_eq!(grown, target);
+    assert_eq!(written.partition("vendor_b").unwrap().bytes(), target);
+    assert_eq!(read(&path, 1).unwrap().partitions, written.partitions);
+    assert_eq!(read(&path, 0).unwrap().partitions, before_a.partitions, "slot a is left as it was");
+    let too_small = skyward_lp::grow_to(&path, 1, "vendor_b", target - 4096).unwrap_err();
+    assert!(format!("{too_small:#}").contains("already holds"), "{too_small:#}");
+    let too_big = skyward_lp::grow_to(&path, 1, "vendor_b", room + 4096).unwrap_err();
+    assert!(format!("{too_big:#}").contains("at most"), "{too_big:#}");
+    std::fs::remove_file(&path).unwrap();
+}

@@ -57,6 +57,41 @@ impl App {
         self.refresh();
     }
 
+    /// The target size typed for the logical partition the page of one
+    /// shows, read as MiB: above what it holds and no more than its room.
+    pub(super) fn super_resize_typed(&mut self, now: u64) -> Vec<Effect> {
+        let l = self.state.lang;
+        let Some(p) = self.super_chosen() else { return Vec::new() };
+        let (name, held, room) = (p.name.clone(), p.bytes, p.room);
+        let text = self.state.new_name.as_str().trim().to_string();
+        let mib = match text.parse::<u64>() {
+            Ok(mib) if mib > 0 => mib,
+            _ => {
+                let why: String = l.pick(if text.is_empty() { texts::superpart::ENTER_SIZE } else { texts::superpart::TOO_SMALL }).into();
+                self.say(&why, now);
+                return Vec::new();
+            }
+        };
+        let bytes = match mib.checked_mul(1024 * 1024) {
+            Some(bytes) => bytes,
+            None => {
+                self.say(l.pick(texts::superpart::TOO_LARGE), now);
+                return Vec::new();
+            }
+        };
+        if bytes <= held {
+            self.say(l.pick(texts::superpart::TOO_SMALL), now);
+            return Vec::new();
+        }
+        if bytes > room {
+            self.say(l.pick(texts::superpart::TOO_LARGE), now);
+            return Vec::new();
+        }
+        let mut fx = self.back(now);
+        fx.push(Effect::ResizeSuper { name, bytes });
+        fx
+    }
+
     /// The logical partition the page of one shows.
     pub(super) fn super_chosen(&self) -> Option<&SuperPartition> {
         self.state.super_partitions.as_ref()?.as_ref().ok()?.partitions.get(self.state.super_chosen)
@@ -116,6 +151,30 @@ mod tests {
         assert_eq!(toast(&app), Some("super 分区表已恢复，重启后生效。"));
         app.super_restored(Err("还没有备份过 super 分区表".into()), 100);
         assert_eq!(toast(&app), Some("还没有备份过 super 分区表"));
+    }
+
+    #[test]
+    fn a_custom_target_is_checked_against_the_partition_and_returns_to_it() {
+        let (f, i) = (fonts(), info());
+        let mut app = App::new(Screen::SuperPartitions, W, H, PPD);
+        app.super_read(Ok(space()));
+        tap(&mut app, &f, &i, Action::OpenSuper(0));
+        assert!(tap(&mut app, &f, &i, Action::OpenSuperResize).is_empty());
+        assert_eq!(app.screen(), Screen::SuperResize);
+        assert_eq!(app.state.layer, Layer::Digits);
+        assert_eq!(app.state.new_name.as_str(), "4096", "starts at the largest size in MiB");
+        app.state.new_name = "".into();
+        assert!(app.super_resize_typed(100).is_empty());
+        assert_eq!(toast(&app), Some("请输入目标大小（MiB）。"));
+        app.state.new_name = "2048".into();
+        assert!(app.super_resize_typed(100).is_empty());
+        assert_eq!(toast(&app), Some("目标大小必须大于当前大小。"));
+        app.state.new_name = "4097".into();
+        assert!(app.super_resize_typed(100).is_empty());
+        assert_eq!(toast(&app), Some("目标大小超过了这个分区的可扩容上限。"));
+        app.state.new_name = "3072".into();
+        assert_eq!(app.super_resize_typed(100), vec![Effect::ResizeSuper { name: "system_b".into(), bytes: 3 << 30 }]);
+        assert_eq!(app.screen(), Screen::SuperPartition, "back on the partition page");
     }
 
     #[test]

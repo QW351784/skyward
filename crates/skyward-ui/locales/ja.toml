@@ -1148,6 +1148,7 @@ reboot = "完了後、自動的に再起動します。"
 output = "プログラムの出力"
 
 [files]
+hash = "SHA-256 を計算"
 copy_here = "ここにコピー"
 move_here = "ここに移動"
 root = "ルート"
@@ -1244,6 +1245,12 @@ skip_move_several = "既存の項目を残し、これらの項目は移動し�
 keep_both_note_several = "これらの項目に新しい名前を付けます"
 
 [files.job]
+hashing = "SHA-256 を計算中"
+hash_incomplete = "ハッシュ計算未完了"
+hash_stopped = "停止しました。ダイジェストは完成していません。"
+hash_failed = "ハッシュを計算できませんでした：{why}"
+hashed_of = "{total} 中 {did} を計算"
+hash_title = "SHA-256"
 copying = "コピー中"
 copy_incomplete = "コピー未完了"
 copy_stopped = "停止しました。一部がフォルダにコピーされた可能性があります。"
@@ -1691,6 +1698,13 @@ backup_done = "super パーティションテーブルをバックアップし�
 restore_table_sub = "保存した super パーティションテーブルを復元します。再起動後に有効になります。"
 restore_done = "super パーティションテーブルを復元しました。再起動して適用してください。"
 table_note = "保存するのはパーティションテーブルのみで、各パーティションのデータは含みません。未完了の更新スナップショットがある場合は復元を拒否します。"
+custom_size = "サイズを指定"
+custom_sub = "このパーティションをどこまで拡張するかを選択（上限まで）"
+custom_target = "目標サイズ（MiB）"
+custom_note = "整数の MiB。現在のサイズより大きく、最大サイズ以下にしてください。対応するファイルシステムはパーティションテーブル変更後に拡張されます。"
+enter_size = "目標サイズ（MiB）を入力してください。"
+too_small = "目標サイズは現在のサイズより大きくしてください。"
+too_large = "目標サイズがこのパーティションの拡張上限を超えています。"
 
 [tools]
 lockscreen = "ロック画面を消去"

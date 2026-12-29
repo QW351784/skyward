@@ -505,6 +505,17 @@ impl Growing {
 /// the handle to finish with, the metadata written and the size the
 /// partition now holds.
 pub fn grow_partition(slot: u32, name: &str) -> Result<(Growing, Metadata, u64)> {
+    resize_partition(slot, name, None)
+}
+
+/// Grow partition `name` in `slot` to `bytes` rather than to the most it
+/// can hold, writing only that slot's metadata and mapping the partition
+/// writable for its filesystem to be grown into the new boundary.
+pub fn grow_partition_to(slot: u32, name: &str, bytes: u64) -> Result<(Growing, Metadata, u64)> {
+    resize_partition(slot, name, Some(bytes))
+}
+
+fn resize_partition(slot: u32, name: &str, bytes: Option<u64>) -> Result<(Growing, Metadata, u64)> {
     if name.ends_with("_a") || name.ends_with("_b") {
         ensure_no_snapshot()?;
     }
@@ -524,7 +535,11 @@ pub fn grow_partition(slot: u32, name: &str) -> Result<(Growing, Metadata, u64)>
         put_back(&device, &kept);
         return Err(e);
     }
-    let (md, grown) = match skyward_lp::grow_to_room(&super_dev, slot, name) {
+    let resized = match bytes {
+        Some(bytes) => skyward_lp::grow_to(&super_dev, slot, name, bytes),
+        None => skyward_lp::grow_to_room(&super_dev, slot, name),
+    };
+    let (md, grown) = match resized {
         Ok(grown) => grown,
         Err(e) => {
             put_back(&device, &kept);

@@ -1170,6 +1170,7 @@ reboot = "Redémarre automatiquement à la fin."
 output = "Sortie du programme"
 
 [files]
+hash = "Calculer le SHA-256"
 copy_here = "Copier ici"
 move_here = "Déplacer ici"
 root = "Racine"
@@ -1272,6 +1273,12 @@ skip_move_several = "Conserve les éléments existants et ne déplace pas ceux-c
 keep_both_note_several = "Donne de nouveaux noms à ceux-ci"
 
 [files.job]
+hashing = "Calcul du SHA-256"
+hash_incomplete = "Calcul du hash incomplet"
+hash_stopped = "Arrêté. L'empreinte n'a pas été terminée."
+hash_failed = "Impossible de calculer le hash : {why}"
+hashed_of = "{did} sur {total} hachés"
+hash_title = "SHA-256"
 copying = "Copie en cours"
 copy_incomplete = "Copie incomplète"
 copy_stopped = "Arrêté. Une partie a peut-être été copiée dans le dossier."
@@ -1719,6 +1726,13 @@ backup_done = "Table de partitions de super sauvegardée."
 restore_table_sub = "Restaure la table de partitions de super sauvegardée. Prend effet après un redémarrage."
 restore_done = "Table de partitions de super restaurée. Redémarrez pour appliquer."
 table_note = "Seule la table de partitions est enregistrée, pas les données des partitions. La restauration est refusée si un instantané de mise à jour est en cours."
+custom_size = "Définir une taille personnalisée"
+custom_sub = "Choisissez jusqu'où cette partition grandit, dans la limite de sa marge"
+custom_target = "Taille cible en MiB"
+custom_note = "MiB entiers. Doit dépasser la taille actuelle sans dépasser la taille maximale. Le système de fichiers est agrandi après la table quand il le peut."
+enter_size = "Saisissez une taille cible en MiB."
+too_small = "La taille cible doit être supérieure à la taille actuelle."
+too_large = "La taille cible dépasse la marge de cette partition."
 
 [tools]
 lockscreen = "Effacer l’écran de verrouillage"

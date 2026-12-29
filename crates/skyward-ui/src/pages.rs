@@ -75,6 +75,7 @@ pub fn render(screen: Screen, cx: &Ctx) -> Frame {
         Screen::Avb => avb(cx),
         Screen::SuperPartitions => super_partitions(cx),
         Screen::SuperPartition => super_partition(cx),
+        Screen::SuperResize => super_resize(cx),
         Screen::Tools => tools(cx),
         Screen::ToolDetail => tool_detail(cx),
         Screen::PartImages => part_images(cx),
@@ -2898,13 +2899,47 @@ pub fn super_partition(cx: &Ctx) -> Frame {
     let y = widgets::paragraph(&mut c, t, f, y, l.pick(texts::superpart::WHAT));
     let y = widgets::footnote(&mut c, t, f, y, l.pick(texts::superpart::AFTER));
     if p.growable() {
+        let custom = widgets::list(
+            &mut c,
+            t,
+            f,
+            y + t.m.card_gap,
+            &[Row::new(l.pick(texts::superpart::CUSTOM_SIZE)).subtitle(l.pick(texts::superpart::CUSTOM_SUB)).trail(Trail::None)],
+        );
+        out.extend(hits(&custom.rows, &[Action::OpenSuperResize]));
         let (label, danger) = confirm_label(Confirm::SuperResize, s);
-        let track = widgets::confirm(&mut c, t, f, y + t.m.dp(24.0), label, danger, s.confirm);
+        let track = widgets::confirm(&mut c, t, f, custom.bottom + t.m.dp(24.0), label, danger, s.confirm);
         out.push(Hit { rect: track, action: Action::Confirm(Confirm::SuperResize) });
         Frame::new(t, fit(c, t, track.y + track.h), out, p.name.clone(), top)
     } else {
         let y = widgets::footnote(&mut c, t, f, y, l.pick(texts::superpart::NO_ROOM));
         Frame::new(t, fit(c, t, y), out, p.name.clone(), top)
+    }
+}
+
+/// Type the target size in MiB for the logical partition the page of one
+/// shows, with what it holds and the most it can hold above the field.
+pub fn super_resize(cx: &Ctx) -> Frame {
+    let (t, f, s, l) = (cx.t, cx.f, cx.state, cx.state.lang);
+    let mut c = page(cx);
+    let top = t.m.content_top;
+    let Some(Ok(space)) = &s.super_partitions else { unreachable!("the size page opens from a logical partition") };
+    let Some(p) = space.partitions.get(s.super_chosen) else { unreachable!("the size page shows a partition the list read") };
+    let facts = [
+        (l.pick(texts::files::NAME), p.name.clone()),
+        (l.pick(texts::superpart::CURRENT), fmt::bytes(p.bytes)),
+        (l.pick(texts::superpart::MAXIMUM), fmt::bytes(p.room)),
+    ];
+    let y = widgets::info_card(&mut c, t, f, top, &facts);
+    let y = widgets::section(&mut c, t, f, y, l.pick(texts::superpart::CUSTOM_TARGET));
+    let field = widgets::text_field(&mut c, t, f, y, &s.new_name, false);
+    let mut out = vec![Hit { rect: field.text.rect, action: Action::Caret }];
+    widgets::footnote(&mut c, t, f, field.bottom, l.pick(texts::superpart::CUSTOM_NOTE));
+    keyboard_hits(&mut c, t, f, s, l.pick(texts::common::DONE), &mut out);
+    Frame {
+        caret: Some(field.caret),
+        fields: vec![(Action::Caret, field.text)],
+        ..Frame::new(t, c, out, l.pick(texts::superpart::CUSTOM_SIZE), top)
     }
 }
 
@@ -2938,6 +2973,7 @@ pub fn relabel(cx: &Ctx) -> Frame {
         Some(JobEnd::Done) => repair.complete(l),
         Some(JobEnd::Stopped) => l.pick(texts::common::STOPPED).into(),
         Some(JobEnd::Failed(_)) => repair.failed(l),
+        Some(JobEnd::Hashed(_)) => unreachable!("relabeling gives no digest"),
     };
     let detail = match (job.total, job.checked) {
         (0, _) if job.outcome.is_none() => l.pick(texts::installing::GETTING_READY).to_string(),
@@ -2959,6 +2995,7 @@ pub fn relabel(cx: &Ctx) -> Frame {
                 JobEnd::Done => texts::relabel::changed(l, changed),
                 JobEnd::Stopped => texts::relabel::stopped(l, changed),
                 JobEnd::Failed(why) => texts::relabel::failed(l, why),
+                JobEnd::Hashed(_) => unreachable!("relabeling gives no digest"),
             };
             let y = widgets::footnote(&mut c, t, f, y, &note);
             let finish = widgets::list(&mut c, t, f, y + t.m.card_gap, &[Row::new(l.pick(texts::common::DONE)).trail(Trail::None)]);
@@ -3875,6 +3912,8 @@ pub fn file_info(cx: &Ctx) -> Frame {
         }
         rows.push(Row::new(l.pick(texts::files::EDIT)));
         acts.push(Action::EditEntry);
+        rows.push(Row::new(l.pick(texts::files::HASH)));
+        acts.push(Action::HashEntry);
     }
     rows.extend([Row::new(l.pick(texts::files::COPY)), Row::new(l.pick(texts::files::MOVE_TO)), Row::new(l.pick(texts::files::RENAME))]);
     acts.extend([Action::PickEntry(FileOp::Copy), Action::PickEntry(FileOp::Move), Action::RenameEntry]);
@@ -4067,6 +4106,7 @@ pub fn file_job(cx: &Ctx) -> Frame {
         (Some((_, entries)), FileTask::Copy { .. } | FileTask::Extract { .. }) => (said::copied_items(l, entries.0, entries.1), share(entries)),
         (Some((_, entries)), FileTask::Move { .. }) => (said::moved_items(l, entries.0, entries.1), share(entries)),
         (Some((_, entries)), FileTask::Delete { .. }) => (said::deleted_items(l, entries.0, entries.1), share(entries)),
+        (Some((bytes, _)), FileTask::Hash { .. }) => (said::hashed_of(l, fmt::file_size(bytes.0), fmt::file_size(bytes.1)), share(bytes)),
     };
     let mut c = page(cx);
     let top = t.m.content_top;
@@ -4080,15 +4120,24 @@ pub fn file_job(cx: &Ctx) -> Frame {
                 out.extend(hits(&stop.rows, &[Action::StopJob]));
             }
         }
+        Some(JobEnd::Hashed(digest)) if matches!(job.task, FileTask::Hash { .. }) => {
+            let facts = [(l.pick(said::HASH_TITLE), digest.clone())];
+            let y = widgets::info_card(&mut c, t, f, y + t.m.card_gap, &facts);
+            let finish = widgets::list(&mut c, t, f, y + t.m.card_gap, &[Row::new(l.pick(texts::common::DONE)).trail(Trail::None)]);
+            out.extend(hits(&finish.rows, &[Action::Back]));
+        }
         Some(end) => {
             let why = match (end, &job.task) {
                 (JobEnd::Stopped, FileTask::Copy { .. } | FileTask::Extract { .. }) => l.pick(said::COPY_STOPPED).to_string(),
                 (JobEnd::Stopped, FileTask::Move { .. }) => l.pick(said::MOVE_STOPPED).to_string(),
                 (JobEnd::Stopped, FileTask::Delete { .. }) => l.pick(said::DELETE_STOPPED).to_string(),
+                (JobEnd::Stopped, FileTask::Hash { .. }) => l.pick(said::HASH_STOPPED).to_string(),
                 (JobEnd::Failed(why), FileTask::Copy { .. } | FileTask::Extract { .. }) => said::copy_failed(l, why),
                 (JobEnd::Failed(why), FileTask::Move { .. }) => said::move_failed(l, why),
                 (JobEnd::Failed(why), FileTask::Delete { .. }) => said::delete_failed(l, why),
+                (JobEnd::Failed(why), FileTask::Hash { .. }) => said::hash_failed(l, why),
                 (JobEnd::Done, _) => unreachable!("work done leaves its page"),
+                (JobEnd::Hashed(_), _) => unreachable!("a digest is shown on the page that asked for it"),
             };
             // Of several entries, how many the work was through with and
             // how many it left, the one it was on among them.
@@ -4098,6 +4147,7 @@ pub fn file_job(cx: &Ctx) -> Frame {
                     FileTask::Copy { .. } | FileTask::Extract { .. } => (said::COPIED, said::NOT_COPIED),
                     FileTask::Move { .. } => (said::MOVED, said::NOT_MOVED),
                     FileTask::Delete { .. } => (said::DELETED, said::NOT_DELETED),
+                    FileTask::Hash { .. } => unreachable!("hashing covers one file"),
                 };
                 let rest = paths.len() as u64 - job.finished;
                 let facts = [(l.pick(did), texts::files::line::items(l, job.finished)), (l.pick(left), texts::files::line::items(l, rest))];
@@ -4108,13 +4158,16 @@ pub fn file_job(cx: &Ctx) -> Frame {
             out.extend(hits(&finish.rows, &[Action::Back]));
         }
     }
-    let title = l.pick(match (&job.task, job.outcome.is_none()) {
-        (FileTask::Copy { .. } | FileTask::Extract { .. }, true) => said::COPYING,
-        (FileTask::Copy { .. } | FileTask::Extract { .. }, false) => said::COPY_INCOMPLETE,
-        (FileTask::Move { .. }, true) => said::MOVING,
-        (FileTask::Move { .. }, false) => said::MOVE_INCOMPLETE,
-        (FileTask::Delete { .. }, true) => said::DELETING,
-        (FileTask::Delete { .. }, false) => said::DELETE_INCOMPLETE,
+    let title = l.pick(match (&job.task, &job.outcome) {
+        (FileTask::Hash { .. }, Some(JobEnd::Hashed(_))) => said::HASH_TITLE,
+        (FileTask::Hash { .. }, None) => said::HASHING,
+        (FileTask::Hash { .. }, Some(_)) => said::HASH_INCOMPLETE,
+        (FileTask::Copy { .. } | FileTask::Extract { .. }, None) => said::COPYING,
+        (FileTask::Copy { .. } | FileTask::Extract { .. }, Some(_)) => said::COPY_INCOMPLETE,
+        (FileTask::Move { .. }, None) => said::MOVING,
+        (FileTask::Move { .. }, Some(_)) => said::MOVE_INCOMPLETE,
+        (FileTask::Delete { .. }, None) => said::DELETING,
+        (FileTask::Delete { .. }, Some(_)) => said::DELETE_INCOMPLETE,
     });
     Frame { back: job.outcome.is_some(), ..Frame::new(t, c, out, title, top) }
 }

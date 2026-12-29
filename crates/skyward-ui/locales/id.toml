@@ -1148,6 +1148,7 @@ reboot = "Ponsel dimulai ulang sendiri setelah selesai."
 output = "Output program"
 
 [files]
+hash = "Hitung SHA-256"
 copy_here = "Salin ke sini"
 move_here = "Pindahkan ke sini"
 root = "Root"
@@ -1244,6 +1245,12 @@ skip_move_several = "Mempertahankan entri-entri yang ada di sana, dan tidak memi
 keep_both_note_several = "Memberi nama baru untuk entri-entri ini"
 
 [files.job]
+hashing = "Menghitung SHA-256"
+hash_incomplete = "Hash tidak selesai"
+hash_stopped = "Dihentikan. Ringkasan belum selesai."
+hash_failed = "Tidak dapat menghitung hash: {why}"
+hashed_of = "{did} dari {total} di-hash"
+hash_title = "SHA-256"
 copying = "Menyalin"
 copy_incomplete = "Penyalinan tidak selesai"
 copy_stopped = "Dihentikan. Sebagian mungkin sudah disalin ke folder tersebut."
@@ -1691,6 +1698,13 @@ backup_done = "Tabel partisi super dicadangkan."
 restore_table_sub = "Pulihkan tabel partisi super yang tersimpan. Berlaku setelah reboot."
 restore_done = "Tabel partisi super dipulihkan. Reboot untuk menerapkan."
 table_note = "Hanya tabel partisi yang disimpan, bukan data partisi. Pemulihan ditolak bila ada snapshot pembaruan yang tertunda."
+custom_size = "Atur ukuran khusus"
+custom_sub = "Pilih seberapa besar partisi ini membesar, hingga ruangnya"
+custom_target = "Ukuran target dalam MiB"
+custom_note = "MiB bulat. Harus lebih besar dari ukuran saat ini dan tidak melebihi ukuran terbesar. Sistem berkas diperluas setelah tabel diubah bila bisa."
+enter_size = "Masukkan ukuran target dalam MiB."
+too_small = "Ukuran target harus lebih besar dari ukuran saat ini."
+too_large = "Ukuran target melebihi ruang partisi ini."
 
 [tools]
 lockscreen = "Hapus kunci layar"

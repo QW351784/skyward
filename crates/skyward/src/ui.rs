@@ -912,10 +912,14 @@ fn read_super_space() -> Result<SuperSpace> {
 /// partition is unmounted while it is resized and put back afterwards; a
 /// filesystem that cannot grow in place (erofs) leaves the boundary grown
 /// and says why the whole growth is only partial.
-fn grow_super(name: &str) -> Result<SuperGrown> {
+fn grow_super(name: &str, target: Option<u64>) -> Result<SuperGrown> {
     let slot = super_slot();
     backup_super_table().with_context(|| format!("back up super's partition table before growing {name}"))?;
-    let (growing, md, _) = skyward_vab::grow_partition(slot, name).with_context(|| format!("grow {name} in super"))?;
+    let resized = match target {
+        Some(bytes) => skyward_vab::grow_partition_to(slot, name, bytes),
+        None => skyward_vab::grow_partition(slot, name),
+    };
+    let (growing, md, _) = resized.with_context(|| format!("grow {name} in super"))?;
     let device = growing.device().to_path_buf();
     let resized = (|| -> Result<String> {
         let filesystem = probe::filesystem(&device)?.context("the partition holds no filesystem the recovery can recognise")?;
@@ -1761,6 +1765,7 @@ fn job_end(end: filework::End) -> JobEnd {
         filework::End::Done => JobEnd::Done,
         filework::End::Stopped => JobEnd::Stopped,
         filework::End::Failed(why) => JobEnd::Failed(why),
+        filework::End::Hashed(digest) => JobEnd::Hashed(digest),
     }
 }
 
@@ -3680,6 +3685,11 @@ impl Pages<'_> {
                 })?);
                 self.app.file_job_started(FileTask::Extract { path: from, into });
             }
+            Effect::HashFile { path } => {
+                ensure!(self.worker.is_none(), "work on files is under way already");
+                self.worker = Some(filework::Worker::start(filework::Task::Hash { path: PathBuf::from(&path) })?);
+                self.app.file_job_started(FileTask::Hash { path });
+            }
             Effect::StopJob => self.worker.as_ref().context("there is no work on files to stop")?.stop(),
             // Root solutions and their modules: read under /data/adb, which
             // only an open data partition holds.
@@ -3716,7 +3726,14 @@ impl Pages<'_> {
             }
             Effect::GrowSuper { name } => {
                 let outcome = match self.installer.is_none() {
-                    true => grow_super(&name).map_err(|e| format!("{e:#}")),
+                    true => grow_super(&name, None).map_err(|e| format!("{e:#}")),
+                    false => Err("an installer is running".into()),
+                };
+                self.app.super_grown(outcome, now);
+            }
+            Effect::ResizeSuper { name, bytes } => {
+                let outcome = match self.installer.is_none() {
+                    true => grow_super(&name, Some(bytes)).map_err(|e| format!("{e:#}")),
                     false => Err("an installer is running".into()),
                 };
                 self.app.super_grown(outcome, now);

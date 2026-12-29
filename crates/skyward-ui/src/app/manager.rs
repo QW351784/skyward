@@ -97,6 +97,8 @@ pub enum FileTask {
     Move { paths: Vec<String>, into: String },
     Delete { paths: Vec<String> },
     Extract { path: String, into: String },
+    /// Read a file and give its SHA-256.
+    Hash { path: String },
 }
 
 impl FileTask {
@@ -104,7 +106,7 @@ impl FileTask {
     pub fn paths(&self) -> &[String] {
         match self {
             FileTask::Copy { paths, .. } | FileTask::Move { paths, .. } | FileTask::Delete { paths } => paths,
-            FileTask::Extract { path, .. } => std::slice::from_ref(path),
+            FileTask::Extract { path, .. } | FileTask::Hash { path } => std::slice::from_ref(path),
         }
     }
 }
@@ -116,6 +118,8 @@ pub enum JobEnd {
     /// Stopped as asked, with what was done by then left as it is.
     Stopped,
     Failed(String),
+    /// The SHA-256 of the file read, in lowercase hexadecimal.
+    Hashed(String),
 }
 
 /// Work on files under way: what it is, how far it has come, and how it
@@ -665,6 +669,28 @@ mod tests {
         assert_eq!(app.screen(), Screen::FileJob);
         app.file_progress((10, 20), (1, 4), 1);
         app.file_job_ended(JobEnd::Done, 0);
+        assert_eq!(app.screen(), Screen::Files);
+        assert_eq!(app.state.job, None);
+    }
+
+    #[test]
+    fn hashing_a_file_leaves_its_digest_on_the_page_until_done() {
+        let (f, i) = (fonts(), info());
+        let mut app = App::new(Screen::Files, W, H, PPD);
+        app.set_files("/sdcard".into(), Ok(vec![entry("b.txt", FileKind::File)]), LISTED);
+        app.state.file = Some(entry("b.txt", FileKind::File));
+        app.stack.push((Screen::FileInfo, 0.0, Focus::Unset));
+        assert!(app.frame(&f, &i).hits.iter().any(|h| h.action == Action::HashEntry));
+        assert_eq!(tap(&mut app, &f, &i, Action::HashEntry), vec![Effect::HashFile { path: "/sdcard/b.txt".into() }]);
+        app.file_job_started(FileTask::Hash { path: "/sdcard/b.txt".into() });
+        assert_eq!(app.screen(), Screen::FileJob);
+        app.file_progress((10, 20), (0, 1), 0);
+        let digest = "0123456789abcdef".repeat(4);
+        app.file_job_ended(JobEnd::Hashed(digest.clone()), 0);
+        assert_eq!(app.screen(), Screen::FileJob, "the digest stays on the page");
+        assert_eq!(app.state.job.as_ref().and_then(|job| job.outcome.clone()), Some(JobEnd::Hashed(digest)));
+        assert_eq!(&*app.frame(&f, &i).title, "SHA-256");
+        assert_eq!(app.key(Key::Back, 1000), Vec::new());
         assert_eq!(app.screen(), Screen::Files);
         assert_eq!(app.state.job, None);
     }

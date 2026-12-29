@@ -1159,6 +1159,7 @@ reboot = "Startet danach von selbst neu."
 output = "Programmausgabe"
 
 [files]
+hash = "SHA-256 berechnen"
 copy_here = "Hierher kopieren"
 move_here = "Hierher verschieben"
 root = "Stammverzeichnis"
@@ -1258,6 +1259,12 @@ skip_move_several = "Behält die vorhandenen Einträge und verschiebt diese nich
 keep_both_note_several = "Gibt diesen neue Namen"
 
 [files.job]
+hashing = "SHA-256 wird berechnet"
+hash_incomplete = "Hash unvollständig"
+hash_stopped = "Gestoppt. Der Digest wurde nicht fertig."
+hash_failed = "Konnte nicht gehasht werden: {why}"
+hashed_of = "{did} von {total} gehasht"
+hash_title = "SHA-256"
 copying = "Wird kopiert"
 copy_incomplete = "Kopieren unvollständig"
 copy_stopped = "Gestoppt. Ein Teil wurde vielleicht schon in den Ordner kopiert."
@@ -1705,6 +1712,13 @@ backup_done = "super-Partitionstabelle gesichert."
 restore_table_sub = "Die gesicherte super-Partitionstabelle wiederherstellen. Wirkt nach einem Neustart."
 restore_done = "super-Partitionstabelle wiederhergestellt. Zum Anwenden neu starten."
 table_note = "Nur die Partitionstabelle wird gesichert, nicht die Daten der Partitionen. Die Wiederherstellung wird bei einem ausstehenden Update-Snapshot abgelehnt."
+custom_size = "Benutzerdefinierte Größe festlegen"
+custom_sub = "Wähle, wie groß die Partition wird, bis zu ihrem Spielraum"
+custom_target = "Zielgröße in MiB"
+custom_note = "Ganze MiB. Muss über der aktuellen Größe und höchstens bei der größten Größe liegen. Das Dateisystem wird nach der Tabellenänderung mitgezogen, wenn es das kann."
+enter_size = "Gib eine Zielgröße in MiB ein."
+too_small = "Die Zielgröße muss größer als die aktuelle Größe sein."
+too_large = "Die Zielgröße übersteigt den Spielraum dieser Partition."
 
 [tools]
 lockscreen = "Sperrbildschirm löschen"

@@ -1327,6 +1327,7 @@ output = "Program output"
 
 # The file manager, and the pages of one file or folder.
 [files]
+hash = "Calculate SHA-256"
 copy_here = "Copy here"
 move_here = "Move here"
 root = "Root"
@@ -1461,6 +1462,12 @@ keep_both_note_several = "Gives these new names"
 
 # Copying, moving or deleting under way, and how it ended short.
 [files.job]
+hashing = "Calculating SHA-256"
+hash_incomplete = "Hashing incomplete"
+hash_stopped = "Stopped. The digest was not finished."
+hash_failed = "Couldn't hash it: {why}"
+hashed_of = "{did} of {total} hashed"
+hash_title = "SHA-256"
 copying = "Copying"
 copy_incomplete = "Copy incomplete"
 copy_stopped = "Stopped. Part of it may have been copied into the folder."
@@ -1949,6 +1956,13 @@ backup_done = "Super partition table backed up."
 restore_table_sub = "Restore the saved super partition table. Takes effect after a reboot."
 restore_done = "Super partition table restored. Reboot to apply."
 table_note = "Only the partition table is saved, not any partition's data. Restoring is refused while an update snapshot is outstanding."
+custom_size = "Set a custom size"
+custom_sub = "Choose how large this partition grows, up to its room"
+custom_target = "Target size in MiB"
+custom_note = "Whole MiB. Must be above the current size and no more than the largest size. The filesystem is grown in place after the table changes when it can."
+enter_size = "Enter a target size in MiB."
+too_small = "The target size must be larger than the current size."
+too_large = "The target size is larger than this partition's room."
 
 [tools]
 lockscreen = "Clear lock screen"

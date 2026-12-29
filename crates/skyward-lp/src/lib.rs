@@ -546,6 +546,26 @@ pub fn restore_region(super_dev: &Path, data: &[u8]) -> Result<()> {
     file.sync_data().with_context(|| format!("flush {}", super_dev.display()))
 }
 
+/// Grow partition `name` in the metadata for `slot` to `bytes`, rounded up
+/// to whole logical blocks, and write that metadata back into `super_dev`
+/// for `slot` alone. `bytes` must be more than the partition holds and no
+/// more than [`Metadata::room`] allows. Gives the metadata written and the
+/// size `name` now holds; the data of every partition is left as it is.
+pub fn grow_to(super_dev: &Path, slot: u32, name: &str, bytes: u64) -> Result<(Metadata, u64)> {
+    let mut md = read(super_dev, slot)?;
+    let held = md.partition(name).with_context(|| format!("super holds no {name}"))?.bytes();
+    let block = u64::from(md.geometry.logical_block_size);
+    ensure!(block != 0 && block.is_multiple_of(SECTOR_SIZE), "logical blocks of {block} bytes are not whole sectors");
+    let wanted = bytes.div_ceil(block).checked_mul(block).with_context(|| format!("{bytes} bytes are more than a partition holds"))?;
+    ensure!(wanted > held, "{name} already holds {held} bytes; a new size must be larger");
+    let room = md.room(name)?;
+    ensure!(wanted <= room, "{name} can hold {room} bytes at most, not {wanted}");
+    md.resize(name, wanted)?;
+    write(super_dev, &md, &[slot])?;
+    let held = md.partition(name).with_context(|| format!("super holds no {name} after resizing it"))?.bytes();
+    Ok((md, held))
+}
+
 /// Grow partition `name` in the metadata for `slot` to the most it can
 /// hold, and write that metadata back into `super_dev` for `slot` alone.
 /// Gives the metadata written and the size `name` now holds; changes

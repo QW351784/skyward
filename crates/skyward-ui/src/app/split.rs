@@ -36,6 +36,7 @@ pub(super) fn sidebar_section(screen: Screen, of_restore: bool) -> Option<Screen
         | Screen::Avb
         | Screen::SuperPartitions
         | Screen::SuperPartition
+        | Screen::SuperResize
         | Screen::Tools
         | Screen::ToolDetail
         | Screen::PartImages

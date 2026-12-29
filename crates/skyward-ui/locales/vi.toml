@@ -1159,6 +1159,7 @@ reboot = "Tự khởi động lại sau khi xong."
 output = "Đầu ra của chương trình"
 
 [files]
+hash = "Tính SHA-256"
 copy_here = "Sao chép vào đây"
 move_here = "Di chuyển vào đây"
 root = "Thư mục gốc"
@@ -1258,6 +1259,12 @@ skip_move_several = "Giữ các mục đang có ở đó và không di chuyển 
 keep_both_note_several = "Đặt tên mới cho những mục này"
 
 [files.job]
+hashing = "Đang tính SHA-256"
+hash_incomplete = "Tính băm chưa xong"
+hash_stopped = "Đã dừng. Chưa tính xong bản tóm tắt."
+hash_failed = "Không thể tính băm: {why}"
+hashed_of = "Đã tính {did}/{total}"
+hash_title = "SHA-256"
 copying = "Đang sao chép"
 copy_incomplete = "Sao chép chưa xong"
 copy_stopped = "Đã dừng. Một phần có thể đã được sao chép vào thư mục."
@@ -1705,6 +1712,13 @@ backup_done = "Đã sao lưu bảng phân vùng super."
 restore_table_sub = "Khôi phục bảng phân vùng super đã lưu. Có hiệu lực sau khi khởi động lại."
 restore_done = "Đã khôi phục bảng phân vùng super. Khởi động lại để áp dụng."
 table_note = "Chỉ lưu bảng phân vùng, không lưu dữ liệu của phân vùng nào. Từ chối khôi phục khi có ảnh chụp cập nhật đang chờ."
+custom_size = "Đặt kích thước tùy chỉnh"
+custom_sub = "Chọn phân vùng này lớn đến đâu, trong giới hạn còn trống"
+custom_target = "Kích thước đích (MiB)"
+custom_note = "Số MiB nguyên. Phải lớn hơn kích thước hiện tại và không vượt quá lớn nhất. Hệ thống tệp được mở rộng sau khi đổi bảng nếu có thể."
+enter_size = "Nhập kích thước đích theo MiB."
+too_small = "Kích thước đích phải lớn hơn hiện tại."
+too_large = "Kích thước đích vượt quá giới hạn của phân vùng này."
 
 [tools]
 lockscreen = "Xóa khóa màn hình"

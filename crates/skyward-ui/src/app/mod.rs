@@ -123,6 +123,8 @@ pub enum Screen {
     /// One logical partition of super, and a swipe to grow it to the most it
     /// can hold.
     SuperPartition,
+    /// Type the size a logical partition of super is to grow to.
+    SuperResize,
     /// Maintenance tools: clearing a lock screen and battery statistics.
     Tools,
     /// One maintenance tool, with its warning and a swipe to run it.
@@ -349,6 +351,8 @@ pub enum Action {
     SuperBackup,
     /// Open the page of the logical partition at this place in the list.
     OpenSuper(usize),
+    /// Type a target size in MiB to grow the logical partition shown to.
+    OpenSuperResize,
     /// Open the page of this maintenance tool.
     OpenTool(Tool),
     /// Read the physical partitions under by-name afresh.
@@ -485,6 +489,8 @@ pub enum Action {
     /// Unpack the zip the file page shows beside itself, into a folder
     /// named after the archive.
     ExtractEntry,
+    /// Read the file the file page shows and give its SHA-256.
+    HashEntry,
     /// Open the file the file page shows to edit it.
     EditEntry,
     /// Install the file the file page shows.
@@ -742,6 +748,8 @@ pub enum Effect {
     Delete(Vec<String>),
     /// Unpack the zip archive at `from` into the new folder `into`.
     ExtractZip { from: String, into: String },
+    /// Read the file at `path` and give its SHA-256.
+    HashFile { path: String },
     /// Stop the work on files under way.
     StopJob,
     /// Give the data partition's files the SELinux labels the installed
@@ -830,6 +838,9 @@ pub enum Effect {
     ReadSuper,
     /// Grow this logical partition of super to the most it can hold.
     GrowSuper { name: String },
+    /// Grow this logical partition of super to exactly `bytes`, rounded up
+    /// to whole logical blocks.
+    ResizeSuper { name: String, bytes: u64 },
     /// Save super's geometry and every slot's metadata to the recovery's
     /// storage, telling how it went with [`App::super_backed_up`].
     BackupSuper,

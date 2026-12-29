@@ -97,6 +97,25 @@ impl App {
                 self.open(Screen::SuperPartition);
                 return Vec::new();
             }
+            Action::OpenSuperResize => {
+                let l = self.state.lang;
+                let room = match self.super_chosen() {
+                    Some(p) if p.growable() => Some(p.room),
+                    _ => None,
+                };
+                return match room {
+                    Some(room) => {
+                        self.state.new_name = ((room / (1024 * 1024)).max(1)).to_string().into();
+                        self.state.layer = Layer::Digits;
+                        self.open(Screen::SuperResize);
+                        Vec::new()
+                    }
+                    None => {
+                        self.say(l.pick(texts::superpart::NO_ROOM), now);
+                        Vec::new()
+                    }
+                };
+            }
             Action::OpenTool(tool) => {
                 self.state.tool_chosen = tool;
                 self.open(Screen::ToolDetail);
@@ -374,6 +393,7 @@ impl App {
                 return vec![Effect::ExtractZip { from, into }];
             }
             Action::EditEntry => return vec![Effect::OpenText(self.entry_path())],
+            Action::HashEntry => return vec![Effect::HashFile { path: self.entry_path() }],
             Action::RestoreKernel => {
                 if let Some(way) = self.state.kernel_way_back.clone() {
                     return self.install_opened(way.path, way.size, now);
@@ -811,7 +831,7 @@ impl App {
         Some(match self.screen() {
             Screen::Search => &mut self.state.search,
             Screen::Editor => return self.state.editor.as_mut().and_then(Editor::bar_field),
-            Screen::Rename | Screen::NewFolder | Screen::NewFile => &mut self.state.new_name,
+            Screen::Rename | Screen::NewFolder | Screen::NewFile | Screen::SuperResize => &mut self.state.new_name,
             Screen::WlanPassword => &mut self.state.password,
             Screen::WlanAdd => {
                 let a = self.state.adding.as_mut().expect("the page adds a network");
@@ -835,6 +855,19 @@ impl App {
     /// that takes one away: into the field where its cursor stands, or
     /// onto the end of the lock's code.
     fn typed(&mut self, ch: Option<char>) {
+        if self.screen() == Screen::SuperResize {
+            match ch {
+                Some(ch) if ch.is_ascii_digit() => {
+                    self.state.new_name.insert(ch);
+                }
+                None => {
+                    self.state.new_name.backspace();
+                }
+                _ => {}
+            }
+            self.edits += 1;
+            return;
+        }
         if self.screen() == Screen::Decrypt {
             match ch {
                 Some(ch) => self.state.code.push(ch),
@@ -917,6 +950,7 @@ impl App {
                     }
                 }
                 Screen::BackupName => return self.backup_name_typed(now),
+                Screen::SuperResize => return self.super_resize_typed(now),
                 // A password the network's protection cannot take is turned
                 // down here; one it can goes, and the WLAN page shows how
                 // joining goes.
