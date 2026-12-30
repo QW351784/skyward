@@ -5,8 +5,8 @@
 
 - 上游基线：`kirklin/skyward` v0.6.1（`99785c2`，2026-12-12）
 - 本仓库：`QW351784/skyward`，分支 `fusion`
-- 主机测试：`skyward-ui` **551 通过 / 0 失败**，`skyward-block` 54、`skyward-vab` 16、`skyward-lp` 19、`skyward-crypto` 58、`skyward-install` 205、`skyward-pack` 12 通过；主机与 Android 目标严格 clippy 零警告。
-- 构建：GitHub Actions 仍为 disabled，本轮只在云主机本地重建 `dipper`（小米 8）与 `lmi`（Redmi K30 Pro）两个镜像（提交 `3d3ef0b`）。
+- 主机测试：`skyward-ui` **552 通过 / 0 失败**，`skyward` 23、`skyward-block` 54、`skyward-vab` 16、`skyward-lp` 19、`skyward-crypto` 58、`skyward-install` 205、`skyward-pack` 12 通过；主机与 Android 目标严格 clippy 零警告。
+- 构建：GitHub Actions 仍为 disabled，本轮只在云主机本地重建 `dipper`（小米 8）与 `lmi`（Redmi K30 Pro）两个镜像（第十轮代码提交 `6232c0e`）。
 
 ## 1. 对照矩阵
 
@@ -303,3 +303,24 @@ Cargo.toml                               13 个核心库启用 opt-level = 3，�
 | 严格 clippy | `cargo clippy --workspace --all-targets -- -D warnings` 与 Android `cargo ndk ... clippy --workspace --all-targets -- -D warnings` 均零警告 |
 | ARM64 release 主程序 | 12,322,648 → 12,345,112 字节（+22,464，SHA-256 `22e28c6dffa6031e61d7a6195816e9785c35c9a7cb48ff3c6fd3ab4a27ea5b4c`）；dipper 压缩 ramdisk 34,211,660 → 34,219,359，lmi 34,662,139 → 34,671,930 |
 | 镜像重建 | 提交 `3d3ef0b`：dipper `.img` 67,108,864 字节 / SHA-256 `ef3f56782f54bdef97c650995abdc027d840b5e7e127db135eea748b68ed26`，zip 50,738,473 字节 / SHA-256 `43f7a0a2cb1ba66c23134dd5c6bbe1cec48d0e9c61c85c2cd340c3525a1009ad`；lmi `.img` 134,217,728 字节 / SHA-256 `614eeab550bad30e45fe00cd59c825acc31c1faa39bbd901034f755e32f6d436`，zip 58,431,938 字节 / SHA-256 `be7b183ebafcf29a50063ece3a2cd38ef035991967cb76d7639805c081feeb2a` |
+
+
+## 11. 第十轮：启动、绘制与列表排序优化
+
+第十轮不加新界面功能，只删掉启动与日常操作里的实在开销：
+
+- **字体改为只读内存映射**：`skyward-ui/src/font.rs::leak` 在 Android 与其他 Unix 目标上用 `libc::mmap(PROT_READ, MAP_PRIVATE)` 映射字体文件，不再用 `fs::read` 一次性读进堆再 `Box::leak`。`MiSansVF.ttf` 为 20,093,424 字节、`KirkMono-Regular.ttf` 为 270,456 字节，启动时省去 20,363,880 字节（约 19.4 MiB）的整份堆分配与拷贝，只按实际用到的字形触发缺页读入。Windows 等非 Unix 目标保留原读取回退；新增单测验证映射加载后的字体族、轴与字形 ID 和内置字节版本一致。
+- **帧耗时日志默认关闭**：`skyward/src/ui.rs::show` 每画一帧原本都会取时钟、格式化并写一行 `eprintln!("frame ...")`。现在默认不取时钟、不格式化、不写 stderr；设置环境变量 `SKYWARD_TRACE_FRAMES=1` 时才恢复逐帧耗时输出，排查卡顿仍可用。
+- **目录与模块排序缓存键**：`skyward/src/ui.rs::read_folder` 与 `scan_root` 把 `sort_by_key` 改成 `sort_by_cached_key`，每个条目的小写排序键只生成一次，文件夹优先与名称排序结果不变；大目录不再在每次比较时重复分配小写字符串。
+
+### 11.1 验证（第十轮）
+
+| 检查 | 结果 |
+|------|------|
+| `cargo test --locked --offline -p skyward-ui --lib` | 552 通过（新增字体映射加载一致性测试） |
+| `cargo test --locked --offline -p skyward --bin skyward` | 23 通过 |
+| 严格 clippy | 主机 `cargo clippy --workspace --all-targets -- -D warnings` 与 Android `cargo ndk ... clippy --workspace --all-targets -- -D warnings` 均零警告 |
+| 主机微基准（不是真机数据） | 读取仓库内 20,093,424 字节 `MiSansVF.ttf` 20 次取平均：`fs::read` 整份读取约 16.05 ms/次，`mmap` 加触碰前 4 KiB 约 2.41 ms/次；仅用于说明启动拷贝被省掉，不代表手机实测启动耗时 |
+| ARM64 release 主程序 | 12,345,112 → 12,346,144 字节（+1,032，SHA-256 `35f0eb0e78525a1c8da7e047e280cdbf7ae456641df976bcc804b7cabf327093`）；dipper 压缩 ramdisk 34,219,359 → 34,219,868，lmi 34,671,930 → 34,672,274 |
+| 镜像重建（提交 `6232c0e`） | dipper `.img` 67,108,864 字节 / SHA-256 `c48e8e4c63840f0836d118ebba17a760a0c8a65542d99a1c2da2ea661d1445dc`；lmi `.img` 134,217,728 字节 / SHA-256 `3d2dd94b7f280bb0efc6a5f5138bce00efdabce38e9335e2a73c698dde81c66e`；两个镜像内嵌 `system/bin/recovery` 的 SHA-256 均回读为 `35f0eb0e78525a1c8da7e047e280cdbf7ae456641df976bcc804b7cabf327093` |
+| 未验证 | 未上真机测启动耗时、帧率或内存占用；以上是主机单测、静态开销消除与打包验证，不虚构真机百分比 |
