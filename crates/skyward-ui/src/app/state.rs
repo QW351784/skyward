@@ -188,6 +188,9 @@ pub struct State {
     pub dark: bool,
     /// The accent colour the pages are drawn in.
     pub accent: Accent,
+    /// The pages are drawn with a custom interface typeface kept beside
+    /// the settings rather than the built-in one.
+    pub custom_font: bool,
     /// The PIN the pages are held behind at start, as a salted hash; none
     /// where they open straight away.
     pub lock: Option<Gate>,
@@ -511,6 +514,7 @@ impl Default for State {
             download_mode: false,
             dark: false,
             accent: Accent::Skyward,
+            custom_font: false,
             lock: None,
             locked: false,
             gate: GateInput::default(),

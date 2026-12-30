@@ -48,6 +48,7 @@ pub(super) fn sidebar_section(screen: Screen, of_restore: bool) -> Option<Screen
         | Screen::Logs => Some(Screen::Advanced),
         Screen::Settings
         | Screen::Accent
+        | Screen::Font
         | Screen::GateSetup
         | Screen::GatePin
         | Screen::ScreenOff

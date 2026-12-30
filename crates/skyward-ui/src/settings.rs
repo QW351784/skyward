@@ -42,6 +42,9 @@ pub struct Settings {
     /// The accent colour the pages are drawn in, by the name [`Accent::key`]
     /// gives it.
     pub accent: String,
+    /// The pages are drawn with the custom interface typeface kept beside
+    /// the settings rather than the built-in one.
+    pub custom_font: bool,
     /// The PIN the pages are held behind at start, as a salted hash; none
     /// where they open straight away.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -158,6 +161,7 @@ impl Settings {
             spoken: Some(state.lang.tag().to_string()),
             dark: state.dark,
             accent: state.accent.key().to_string(),
+            custom_font: state.custom_font,
             lock: state.lock.clone(),
             brightness: state.brightness,
             screen_off: SCREEN_OFF[state.screen_off].map_or(0, |ms| ms / 1000),
@@ -225,6 +229,7 @@ impl Settings {
         if let Some(accent) = Accent::named(&self.accent) {
             state.accent = accent;
         }
+        state.custom_font = self.custom_font;
         state.lock = self.lock.clone().filter(|gate| !gate.salt.is_empty() && !gate.hash.is_empty());
         if (0.0..=1.0).contains(&self.brightness) {
             state.brightness = self.brightness;
@@ -559,4 +564,19 @@ mod tests {
         keeper.remade();
         keeper.due(dark.clone(), 20_000);
         assert_eq!(keeper.due(dark.clone(), 22_000), Some(dark), "erasing takes the file with it, so it is written again");
-    }}
+    }
+
+    #[test]
+    fn a_custom_interface_font_is_kept_between_starts() {
+        let state = State { custom_font: true, ..State::default() };
+        let text = Settings::of(&state).text();
+        let json: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(json["custom_font"], true, "the JSON names the switch");
+        let kept = Settings::read(&text).unwrap();
+        let mut back = State::default();
+        kept.apply(&mut back);
+        assert!(back.custom_font, "and a start from the file draws with the custom font again");
+        let fresh: serde_json::Value = serde_json::from_str(&Settings::of(&State::default()).text()).unwrap();
+        assert_eq!(fresh["custom_font"], false, "off until one is chosen");
+    }
+}

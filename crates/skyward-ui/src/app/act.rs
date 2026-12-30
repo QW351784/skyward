@@ -395,6 +395,8 @@ impl App {
             }
             Action::EditEntry => return vec![Effect::OpenText(self.entry_path())],
             Action::HashEntry => return vec![Effect::HashFile { path: self.entry_path() }],
+            Action::UseFontEntry => return vec![Effect::UseCustomFont { path: self.entry_path() }],
+            Action::ResetFont => return vec![Effect::ResetFont],
             Action::VerifyZipEntry => return vec![Effect::VerifyZip { path: self.entry_path() }],
             Action::ListZipEntry => return vec![Effect::ListZip { path: self.entry_path() }],
             Action::RestoreKernel => {

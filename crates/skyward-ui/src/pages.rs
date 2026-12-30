@@ -68,6 +68,7 @@ pub fn render(screen: Screen, cx: &Ctx) -> Frame {
         Screen::Home => home(cx),
         Screen::Settings => settings(cx),
         Screen::Accent => accent(cx),
+        Screen::Font => custom_font(cx),
         Screen::GateSetup => gate_setup(cx),
         Screen::GatePin => gate_pin(cx),
         Screen::Lock => lock(cx),
@@ -453,8 +454,14 @@ pub fn settings(cx: &Ctx) -> Frame {
         Row::new(l.pick(texts::page::LANGUAGE)).icon(BLUE, Icon::Globe).trail(Trail::Value(l.name())),
         Row::new(l.pick(texts::page::TIME_ZONE)).icon(ORANGE, Icon::Clock).trail(Trail::Value(s.zone_name())),
         Row::new(l.pick(texts::accent::TITLE)).icon(s.accent.light(), Icon::Gear).trail(Trail::Value(accent_name(l, s.accent))),
+        Row::new(l.pick(texts::page::FONTS)).icon(PURPLE, Icon::Log).trail(Trail::Value(&f.info.family)),
     ]);
-    out.extend(hits(&general.rows, &[Action::Open(Screen::Language), Action::Open(Screen::TimeZone), Action::Open(Screen::Accent)]));
+    out.extend(hits(&general.rows, &[
+        Action::Open(Screen::Language),
+        Action::Open(Screen::TimeZone),
+        Action::Open(Screen::Accent),
+        Action::Open(Screen::Font),
+    ]));
     y = widgets::section(&mut c, t, f, general.bottom, "USB");
     let usb = widgets::list(&mut c, t, f, y, &[Row::new(l.pick(texts::settings::FILE_TRANSFER)).icon(BLUE, Icon::Usb).trail(Trail::Switch(s.file_transfer))]);
     out.extend(hits(&usb.rows, &[Action::Toggle(Switch::FileTransfer)]));
@@ -525,6 +532,34 @@ fn accent_name(l: Lang, accent: Accent) -> &'static str {
         Accent::Rose => texts::accent::ROSE,
         Accent::Lagoon => texts::accent::LAGOON,
     })
+}
+
+/// The interface typeface: what the pages draw with now, where it came
+/// from, and, while a custom one is in use, the way back to the built-in
+/// MiSans. A custom font is chosen from a font file's page in the file
+/// manager, which keeps a copy beside the settings for the starts after.
+pub fn custom_font(cx: &Ctx) -> Frame {
+    let (t, f, s, l) = (cx.t, cx.f, cx.state, cx.state.lang);
+    let mut c = long_page(cx);
+    let top = t.m.content_top;
+    let y = widgets::section_first(&mut c, t, f, top, l.pick(texts::fonts::INTERFACE_TEXT));
+    let source = l.pick(if s.custom_font { texts::custom_font::CUSTOM } else { texts::custom_font::BUILT_IN });
+    let rows = vec![
+        (l.pick(texts::fonts::TYPEFACE), f.info.family.clone()),
+        (l.pick(texts::fonts::VERSION), f.info.version.clone()),
+        (l.pick(texts::custom_font::SOURCE), source.to_string()),
+    ];
+    let y = widgets::info_card(&mut c, t, f, y, &rows);
+    let mut out = Vec::new();
+    let y = if s.custom_font {
+        let list = widgets::list(&mut c, t, f, y + t.m.card_gap, &[Row::new(l.pick(texts::custom_font::RESET)).trail(Trail::None)]);
+        out.extend(hits(&list.rows, &[Action::ResetFont]));
+        list.bottom
+    } else {
+        y
+    };
+    let y = widgets::footnote(&mut c, t, f, y + t.m.card_gap, l.pick(texts::custom_font::HINT));
+    Frame::new(t, fit(c, t, y), out, l.pick(texts::page::FONTS), top)
 }
 
 /// The recovery lock's own settings, opened from the settings: whether it
@@ -845,8 +880,9 @@ pub fn specs(cx: &Ctx) -> Frame {
     }
     let links = widgets::list(&mut c, t, f, y + gap, &[
         Row::new(l.pick(texts::page::LICENSE)).trail(Trail::Value("AGPL-3.0")),
-        // MiSans, or by its own name a typeface packed in its place.
-        Row::new(l.pick(texts::page::FONTS)).trail(Trail::Value(if f.info.open_font_license() { &f.info.family } else { "MiSans" })),
+        // The interface typeface: MiSans, the one packed in its place, or
+        // the custom one the user chose, each by its own name.
+        Row::new(l.pick(texts::page::FONTS)).trail(Trail::Value(&f.info.family)),
     ]);
     out.extend(hits(&links.rows, &[Action::Open(Screen::License), Action::Open(Screen::FontLicense)]));
     Frame::new(t, fit(c, t, links.bottom), out, l.pick(texts::page::SPECS), top)
@@ -3916,6 +3952,11 @@ pub fn file_info(cx: &Ctx) -> Frame {
             rows.push(Row::new(l.pick(texts::files::EXTRACT)));
             acts.push(Action::ExtractEntry);
         }
+        let font = Path::new(&e.name).extension().is_some_and(|ext| ["ttf", "otf", "ttc"].iter().any(|kind| ext.eq_ignore_ascii_case(kind)));
+        if font {
+            rows.push(Row::new(l.pick(texts::custom_font::USE_FONT)));
+            acts.push(Action::UseFontEntry);
+        }
         rows.push(Row::new(l.pick(texts::files::EDIT)));
         acts.push(Action::EditEntry);
         rows.push(Row::new(l.pick(texts::files::HASH)));
@@ -4466,7 +4507,7 @@ const MONO_LICENSE: &str = include_str!("../../../resources/fonts/KirkMono-OFL.t
 
 /// The typefaces, as they name themselves, and the terms each is used under.
 pub fn font_license(cx: &Ctx) -> Frame {
-    let (t, f, l) = (cx.t, cx.f, cx.state.lang);
+    let (t, f, s, l) = (cx.t, cx.f, cx.state, cx.state.lang);
     let mut c = long_page(cx);
     let top = t.m.content_top;
     let (typeface, version, copyright) = (l.pick(texts::fonts::TYPEFACE), l.pick(texts::fonts::VERSION), l.pick(texts::fonts::COPYRIGHT));
@@ -4483,7 +4524,8 @@ pub fn font_license(cx: &Ctx) -> Frame {
     }
     let mut y = widgets::info_card(&mut c, t, f, y, &rows);
     if !ofl {
-        y = widgets::paragraph(&mut c, t, f, y + t.m.dp(4.0), l.pick(texts::fonts::MISANS));
+        let note = if s.custom_font { l.pick(texts::custom_font::LICENSE) } else { l.pick(texts::fonts::MISANS) };
+        y = widgets::paragraph(&mut c, t, f, y + t.m.dp(4.0), note);
     }
     let y = widgets::section(&mut c, t, f, y, l.pick(texts::fonts::TERMINAL_TEXT));
     let holders: Vec<&str> = MONO_LICENSE.lines().take_while(|l| l.starts_with("Copyright")).collect();

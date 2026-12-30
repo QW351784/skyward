@@ -106,6 +106,9 @@ pub enum Screen {
     Settings,
     /// The accent colour the pages are drawn in.
     Accent,
+    /// The interface typeface: the built-in one or a custom one chosen from
+    /// a font file, and the way back to the built-in one.
+    Font,
     /// The recovery lock's settings: whether it is on, and the way to set,
     /// change or turn it off.
     GateSetup,
@@ -490,6 +493,11 @@ pub enum Action {
     Unpick,
     /// Give the entry the file page shows a new name.
     RenameEntry,
+    /// Keep the font file the file page shows as the custom interface
+    /// typeface.
+    UseFontEntry,
+    /// Go back to the built-in interface typeface and remove the custom one.
+    ResetFont,
     /// Unpack the zip the file page shows beside itself, into a folder
     /// named after the archive.
     ExtractEntry,
@@ -758,6 +766,12 @@ pub enum Effect {
     ExtractZip { from: String, into: String },
     /// Read the file at `path` and give its SHA-256.
     HashFile { path: String },
+    /// Validate the font file at `path`, keep a copy beside the settings and
+    /// draw the pages with it from now on.
+    UseCustomFont { path: String },
+    /// Go back to the built-in interface typeface and remove the kept custom
+    /// font file.
+    ResetFont,
     /// Read the zip at `path` through and check every entry's CRC.
     VerifyZip { path: String },
     /// Read the central directory of the zip at `path` and list its entries.

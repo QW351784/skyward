@@ -382,6 +382,34 @@ impl State {
 }
 
 impl App {
+    /// Whether the pages are drawn with a custom interface typeface, as the
+    /// runtime loaded it; redraws so the settings page and the typeface
+    /// page show where it stands.
+    pub fn set_custom_font(&mut self, custom: bool) {
+        if self.state.custom_font != custom {
+            self.state.custom_font = custom;
+            self.refresh();
+        }
+    }
+
+    /// Tell the user a custom interface typeface is now in use, by `name`.
+    pub fn font_changed(&mut self, name: &str, now: u64) {
+        let text = texts::custom_font::changed(self.state.lang, name);
+        self.say(&text, now);
+    }
+
+    /// Tell the user a font file could not be used, and why.
+    pub fn font_failed(&mut self, why: &str, now: u64) {
+        let text = texts::custom_font::failed(self.state.lang, why);
+        self.say(&text, now);
+    }
+
+    /// Tell the user the built-in interface typeface is back.
+    pub fn font_reset(&mut self, now: u64) {
+        let text = self.state.lang.pick(texts::custom_font::RESET_DONE);
+        self.say(text, now);
+    }
+
     /// Which of the logs that are not always there the phone has now, as
     /// [`Effect::ReadLogSources`] found.
     pub fn set_log_sources(&mut self, sources: LogSources) {
@@ -840,5 +868,39 @@ mod tests {
         assert_eq!(app.deadline(1000), Some(12_000));
         app.tick(15_000);
         assert!(!app.display_on());
+    }
+
+    #[test]
+    fn the_font_page_shows_the_typeface_and_offers_a_way_back_to_the_built_in_one() {
+        let (f, i) = (fonts(), info());
+        let mut app = opened(Screen::Settings, &f, &i);
+        tap(&mut app, &f, &i, Action::Open(Screen::Font));
+        assert_eq!(app.screen(), Screen::Font);
+        let frame = app.frame(&f, &i);
+        assert_eq!(&*frame.title, "界面字体");
+        assert!(!frame.hits.iter().any(|h| h.action == Action::ResetFont), "no reset while the built-in typeface is drawn");
+        app.set_custom_font(true);
+        assert!(app.state.custom_font);
+        let frame = app.frame(&f, &i);
+        assert!(frame.hits.iter().any(|h| h.action == Action::ResetFont), "a custom typeface offers the reset");
+        assert_eq!(tap(&mut app, &f, &i, Action::ResetFont), vec![Effect::ResetFont]);
+        // The settings page shows the typeface in use and opens the font page.
+        let mut app = opened(Screen::Settings, &f, &i);
+        assert!(app.frame(&f, &i).hits.iter().any(|h| h.action == Action::Open(Screen::Font)));
+        let kept = Settings { custom_font: true, ..Settings::default() };
+        let mut next = App::new(Screen::Home, W, H, PPD);
+        next.take_settings(Some(&kept), None);
+        assert!(next.state.custom_font, "the chosen custom font is applied from the kept settings");
+    }
+
+    #[test]
+    fn choosing_a_custom_font_says_which_one_and_failures_say_why() {
+        let mut app = App::new(Screen::Home, W, H, PPD);
+        app.font_changed("Open Sans", 1000);
+        assert_eq!(toast(&app), Some("界面字体已更换为 Open Sans"));
+        app.font_failed("parse font: bad table", 5000);
+        assert_eq!(toast(&app), Some("无法使用该字体：parse font: bad table"));
+        app.font_reset(9000);
+        assert_eq!(toast(&app), Some("已恢复默认字体"));
     }
 }

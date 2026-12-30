@@ -1410,4 +1410,28 @@ mod tests {
         app.set_files("/".into(), Ok(folders), LISTED);
         assert_eq!(lit(&mut app, &f, &i), Some(Stop::Hit(Action::OpenEntry(40))), "back up, the folder left is lit");
     }
+
+    #[test]
+    fn a_font_file_offers_to_become_the_interface_typeface() {
+        let (f, i) = (fonts(), info());
+        let mut app = App::new(Screen::Files, W, H, PPD);
+        app.set_files("/sdcard".into(), Ok(vec![entry("MyFont.TTF", FileKind::File), entry("b.txt", FileKind::File)]), LISTED);
+        app.state.file = Some(entry("MyFont.TTF", FileKind::File));
+        app.stack.push((Screen::FileInfo, 0.0, Focus::Unset));
+        assert!(app.frame(&f, &i).hits.iter().any(|h| h.action == Action::UseFontEntry), "a .ttf file offers the action");
+        assert_eq!(
+            tap(&mut app, &f, &i, Action::UseFontEntry),
+            vec![Effect::UseCustomFont { path: "/sdcard/MyFont.TTF".into() }],
+            "the action hands the font file to the runtime"
+        );
+        app.state.file = Some(entry("b.txt", FileKind::File));
+        app.refresh();
+        assert!(!app.frame(&f, &i).hits.iter().any(|h| h.action == Action::UseFontEntry), "other files do not");
+        app.state.file = Some(entry("font.otf", FileKind::File));
+        app.refresh();
+        assert!(app.frame(&f, &i).hits.iter().any(|h| h.action == Action::UseFontEntry), "OpenType and collections too");
+        app.state.file = Some(entry("font.ttc", FileKind::File));
+        app.refresh();
+        assert!(app.frame(&f, &i).hits.iter().any(|h| h.action == Action::UseFontEntry));
+    }
 }

@@ -8,6 +8,7 @@
 use anyhow::{Context, Result};
 use skyward_block::mount;
 use skyward_net::saved::SavedNetworks;
+use skyward_ui::font::Fonts;
 use skyward_ui::settings::{Kept, Settings};
 use std::fs::{self, File, OpenOptions};
 use std::io::{ErrorKind, Write};
@@ -132,6 +133,59 @@ pub fn read_super_metadata() -> Result<Option<Vec<u8>>> {
 /// written: into a file beside it, flushed, then moved over it.
 pub fn write_super_metadata(data: &[u8]) -> Result<()> {
     write_whole(&super_metadata_file(), data, None)
+}
+
+/// The largest custom interface font file accepted, in bytes.
+pub const CUSTOM_FONT_MAX: u64 = 64 * 1024 * 1024;
+
+/// The custom interface typeface kept beside the settings.
+fn custom_font_file() -> String {
+    format!("{}/skyward/custom-font.ttf", storage().1)
+}
+
+/// The custom interface typeface the settings ask for, read from the file
+/// kept beside them; nothing where none was kept. The bytes are copied out
+/// while the storage partition is mounted and the file is closed before it
+/// is let go, so the unmount does not find it busy; the faces then live in
+/// memory for the rest of the start.
+pub fn load_custom_font(mono: &Path) -> Result<Option<Fonts>> {
+    let data = with_metadata(|| {
+        let file = custom_font_file();
+        match fs::read(&file) {
+            Ok(data) => Ok(Some(data)),
+            Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e).with_context(|| format!("read {file}")),
+        }
+    })?;
+    match data {
+        Some(data) => Fonts::load_owned(data, mono).map(Some).context("load the kept custom font"),
+        None => Ok(None),
+    }
+}
+
+/// Keep a copy of the custom interface typeface beside the settings, written
+/// whole: into a file beside it, flushed, then moved over it.
+pub fn write_custom_font(data: &[u8]) -> Result<()> {
+    write_whole(&custom_font_file(), data, None)
+}
+
+/// Take away the kept custom interface typeface, if one is there.
+pub fn remove_custom_font() -> Result<()> {
+    with_metadata(|| {
+        let root = Path::new(storage().1);
+        mount::remount_writable(root, true)?;
+        let file = custom_font_file();
+        let removed = match fs::remove_file(&file) {
+            Ok(()) => File::open(Path::new(&file).parent().expect("the font file is in a folder"))
+                .and_then(|folder| folder.sync_all())
+                .with_context(|| format!("sync the folder of {file}")),
+            Err(e) if e.kind() == ErrorKind::NotFound => Ok(()),
+            Err(e) => Err(e).with_context(|| format!("remove {file}")),
+        };
+        let back = mount::remount_writable(root, false);
+        removed?;
+        back
+    })
 }
 
 fn write_whole(file: &str, data: &[u8], mode: Option<u32>) -> Result<()> {

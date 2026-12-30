@@ -1841,6 +1841,12 @@ struct Pages<'a> {
     info: skyward_info::DeviceInfo,
     unread: Untaken,
     fonts: Fonts,
+    /// The built-in interface typeface's file, to go back to when a custom
+    /// one is reset.
+    font_path: PathBuf,
+    /// The terminal typeface's file, which a custom interface typeface
+    /// leaves as it is and the faces of a new one are loaded beside.
+    mono_path: PathBuf,
     surface: KmsSurface,
     /// The frame last drawn.
     screen: Canvas,
@@ -1984,7 +1990,23 @@ impl<'a> Pages<'a> {
             missing.push(Missing::Details);
             skyward_info::DeviceInfo::of_config(cfg, battery)
         });
-        let fonts = Fonts::load(font, 0, mono)?;
+        // The settings may ask for a custom interface typeface kept beside
+        // them. Load it through the settings storage, which mounts the
+        // partition for the read; when it is missing or unreadable, fall
+        // back to the built-in one and tell the user once the pages speak.
+        let wants_custom = kept.held().is_some_and(|settings| settings.custom_font);
+        let (fonts, custom_font, custom_font_failure) = if wants_custom {
+            match settings::load_custom_font(mono) {
+                Ok(Some(fonts)) => (fonts, true, None),
+                Ok(None) => (Fonts::load(font, 0, mono)?, false, Some("the kept custom font file is missing".to_string())),
+                Err(e) => (Fonts::load(font, 0, mono)?, false, Some(format!("{e:#}"))),
+            }
+        } else {
+            (Fonts::load(font, 0, mono)?, false, None)
+        };
+        if let Some(why) = &custom_font_failure {
+            skyward_sys::kmsg(&format!("the custom interface font was not used, so the built-in one is drawn: {why}"))?;
+        }
         let mut surface = KmsSurface::open("/dev/dri/card0")?;
         let (w, h) = surface.size();
         // A touch controller that follows the panel wakes as the panel goes
@@ -2066,6 +2088,10 @@ impl<'a> Pages<'a> {
             app.state.brightness = start;
         }
         app.take_settings(kept.held(), named);
+        app.set_custom_font(custom_font);
+        if let Some(why) = custom_font_failure {
+            app.font_failed(&why, monotonic_ms());
+        }
         // A recovery lock set in the settings holds the pages behind its
         // PIN page at start, as soon as they would show.
         if !matches!(first, Screen::Fastboot | Screen::CantStart | Screen::Unhandled) {
@@ -2181,6 +2207,8 @@ impl<'a> Pages<'a> {
             info,
             unread,
             fonts,
+            font_path: font.to_path_buf(),
+            mono_path: mono.to_path_buf(),
             surface,
             screen,
             inputs,
@@ -3727,6 +3755,8 @@ impl Pages<'_> {
                 let outcome = skyward_install::list_zip(Path::new(&path)).map_err(|e| format!("{e:#}"));
                 self.app.zip_listed(path, outcome, now);
             }
+            Effect::UseCustomFont { path } => self.set_custom_font(&path, now),
+            Effect::ResetFont => self.reset_custom_font(now),
             Effect::StopJob => self.worker.as_ref().context("there is no work on files to stop")?.stop(),
             // Root solutions and their modules: read under /data/adb, which
             // only an open data partition holds.
@@ -3974,6 +4004,60 @@ impl Pages<'_> {
             Effect::Adb(on) => self.adb(on, now)?,
         }
         Ok(Vec::new())
+    }
+
+    /// Draw the pages with `fonts` from now on, redrawing every page and
+    /// narrowing the offered languages to those the new interface typeface
+    /// draws. `custom` is what the settings page tells of the typeface.
+    fn install_font(&mut self, fonts: Fonts, custom: bool) {
+        let langs = Lang::drawn_by(|ch| fonts.body.has(ch));
+        self.fonts = fonts;
+        self.app.set_custom_font(custom);
+        self.app.speak_only(langs);
+        self.app.refresh();
+    }
+
+    /// Keep a copy of the font file at `path` beside the settings and draw
+    /// the pages with it, when it is a usable typeface. A file that cannot
+    /// be read, parsed or drawn with leaves the current typeface in place
+    /// and says why on screen.
+    fn set_custom_font(&mut self, path: &str, now: u64) {
+        let loaded = (|| -> Result<Fonts> {
+            let source = Path::new(path);
+            let size = fs::metadata(source).with_context(|| format!("read {}", source.display()))?.len();
+            ensure!(size > 0, "the font file is empty");
+            ensure!(size <= settings::CUSTOM_FONT_MAX, "the font file is larger than {} MiB", settings::CUSTOM_FONT_MAX >> 20);
+            let data = fs::read(source).with_context(|| format!("read {}", source.display()))?;
+            Fonts::check_bytes(&data)?;
+            settings::write_custom_font(&data)?;
+            let kept = settings::load_custom_font(&self.mono_path)?.context("the kept custom font is missing after it was written")?;
+            Ok(kept)
+        })();
+        match loaded {
+            Ok(fonts) => {
+                let name = fonts.info.family.clone();
+                self.install_font(fonts, true);
+                self.app.font_changed(&name, now);
+            }
+            Err(e) => self.app.font_failed(&format!("{e:#}"), now),
+        }
+    }
+
+    /// Go back to the built-in interface typeface and take away the kept
+    /// custom font file. If the file cannot be taken away, the current
+    /// typeface stays and says why on screen.
+    fn reset_custom_font(&mut self, now: u64) {
+        if let Err(e) = settings::remove_custom_font() {
+            self.app.font_failed(&format!("{e:#}"), now);
+            return;
+        }
+        match Fonts::load(&self.font_path, 0, &self.mono_path) {
+            Ok(fonts) => {
+                self.install_font(fonts, false);
+                self.app.font_reset(now);
+            }
+            Err(e) => self.app.font_failed(&format!("{e:#}"), now),
+        }
     }
 
     /// The second system's work, which only a phone that can hold a second

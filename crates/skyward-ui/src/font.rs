@@ -1,5 +1,5 @@
 use ab_glyph::{Font, FontRef, GlyphId, PxScale, ScaleFont, VariableFont};
-use anyhow::{anyhow, Result};
+use anyhow::{anyhow, ensure, Result};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::Path;
@@ -48,6 +48,15 @@ struct Known {
 }
 
 impl Face {
+    /// Parse and set a weight on borrowed bytes just to prove the drawing
+    /// library accepts them; the result is not kept.
+    fn new_from_borrowed(data: &[u8], index: u32, weight: f32) -> Result<()> {
+        let mut font = FontRef::try_from_slice_and_index(data, index).map_err(|e| anyhow!("parse font: {e}"))?;
+        font.set_variation(b"wght", weight);
+        font.units_per_em().ok_or_else(|| anyhow!("font has no units-per-em"))?;
+        Ok(())
+    }
+
     fn new(data: &'static [u8], index: u32, weight: f32) -> Result<Self> {
         let mut font =
             FontRef::try_from_slice_and_index(data, index).map_err(|e| anyhow!("parse font: {e}"))?;
@@ -260,6 +269,45 @@ pub struct FontInfo {
     pub license: Option<String>,
 }
 
+impl Fonts {
+    /// Check bytes that may be a custom interface typeface before keeping
+    /// or mapping them: the name table must parse with a family and
+    /// version, the outline tables must parse, and the basic Latin letters,
+    /// digits and punctuation every page uses must have glyphs.
+    pub fn check_bytes(data: &[u8]) -> Result<()> {
+        FontInfo::read(data, 0)?;
+        let face = ttf_parser::Face::parse(data, 0).map_err(|e| anyhow!("parse font: {e}"))?;
+        let letters = ('A'..='Z').chain('a'..='z').chain('0'..='9');
+        let marks = [' ', '.', ',', ':', ';', '/', '\\', '-', '_', '(', ')', '[', ']', '%', '+', '=', '#', '?', '!', '\''];
+        ensure!(
+            letters.chain(marks).all(|ch| face.glyph_index(ch).is_some()),
+            "the font has no basic Latin letters, digits and punctuation"
+        );
+        // The drawing library must accept it as well as the name parser.
+        Face::new_from_borrowed(data, 0, 400.0)?;
+        Ok(())
+    }
+
+    /// The faces over interface font bytes already read into memory, with
+    /// the terminal typeface mapped from its file. The bytes are kept for
+    /// the life of the process, as a mapped file is, and stay usable after
+    /// the storage they were read from is unmounted.
+    pub fn load_owned(data: Vec<u8>, mono: impl AsRef<Path>) -> Result<Self> {
+        Self::check_bytes(&data)?;
+        let data: &'static [u8] = Box::leak(data.into_boxed_slice());
+        Self::from_bytes(data, 0, leak(mono.as_ref())?, &STOCK_WEIGHTS)
+    }
+
+    /// Whether the interface face can draw the basic Latin letters, digits
+    /// and punctuation every page uses. A font that cannot is turned down
+    /// before it is kept as the custom interface typeface.
+    pub fn covers_basic_latin(&self) -> bool {
+        let letters = ('A'..='Z').chain('a'..='z').chain('0'..='9');
+        let marks = [' ', '.', ',', ':', ';', '/', '\\', '-', '_', '(', ')', '[', ']', '%', '+', '=', '#', '?', '!', '\''];
+        letters.chain(marks).all(|ch| self.body.has(ch))
+    }
+}
+
 impl FontInfo {
     /// Whether the font is under the SIL Open Font License, as it says.
     pub fn open_font_license(&self) -> bool {
@@ -428,5 +476,24 @@ mod tests {
         assert!((ink_bottom - ink_top - 47.0).abs() <= 2.0, "ink {ink_top}..{ink_bottom}");
         assert!((bottom - top - 69.0).abs() <= 2.0, "line {top}..{bottom}");
     }
-}
 
+    #[test]
+    fn a_typeface_needs_the_pages_basic_latin_digits_and_punctuation() {
+        let (misans, open) = (bundled(), open_sans());
+        assert!(misans.covers_basic_latin(), "MiSans draws every page");
+        assert!(open.covers_basic_latin(), "and so does Open Sans, which is offered as a Latin custom font");
+        assert_eq!(open.info.family, "Open Sans");
+    }
+
+    #[test]
+    fn custom_font_bytes_are_checked_and_loaded_owning_their_bytes() {
+        let dir = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../resources/fonts"));
+        let data = std::fs::read(dir.join("OpenSansVF.ttf")).unwrap();
+        assert!(Fonts::check_bytes(&data).is_ok(), "a real font with Latin glyphs is accepted");
+        assert!(Fonts::check_bytes(b"not a font").is_err(), "and bytes that are not a font are turned down");
+        let owned = Fonts::load_owned(data, dir.join("KirkMono-Regular.ttf")).unwrap();
+        assert_eq!(owned.info.family, "Open Sans");
+        assert!(owned.covers_basic_latin());
+        assert!(!owned.title.has('中'), "a Latin-only custom font is still offered only for what it draws");
+    }
+}
