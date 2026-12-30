@@ -285,7 +285,30 @@ impl FontInfo {
     }
 }
 
-/// Read a font file for the life of the process: the faces borrow its bytes.
+/// Map a font file for the life of the process: the faces borrow its bytes.
+/// The file is not copied or read up front, so a 20 MB variable typeface
+/// costs only the pages its glyphs touch and starts without an allocation.
+#[cfg(unix)]
+fn leak(path: &Path) -> Result<&'static [u8]> {
+    use std::os::fd::AsRawFd;
+    let file = std::fs::File::open(path).map_err(|e| anyhow!("read font {}: {e}", path.display()))?;
+    let len = usize::try_from(file.metadata().map_err(|e| anyhow!("stat font {}: {e}", path.display()))?.len())
+        .map_err(|_| anyhow!("font {} is too large to map", path.display()))?;
+    if len == 0 {
+        return Err(anyhow!("font {} is empty", path.display()));
+    }
+    // SAFETY: a read-only private mapping of an open regular file stays valid
+    // after the descriptor closes, and is never unmapped because the faces
+    // keep borrowing it for the life of the process.
+    let at = unsafe { libc::mmap(std::ptr::null_mut(), len, libc::PROT_READ, libc::MAP_PRIVATE, file.as_raw_fd(), 0) };
+    if at == libc::MAP_FAILED {
+        return Err(anyhow!("map font {}: {}", path.display(), std::io::Error::last_os_error()));
+    }
+    Ok(unsafe { std::slice::from_raw_parts(at.cast::<u8>(), len) })
+}
+
+/// Read a font file for the life of the process on systems without mappings.
+#[cfg(not(unix))]
 fn leak(path: &Path) -> Result<&'static [u8]> {
     let bytes = std::fs::read(path).map_err(|e| anyhow!("read font {}: {e}", path.display()))?;
     Ok(Box::leak(bytes.into_boxed_slice()))
@@ -381,6 +404,17 @@ mod tests {
         let centre = |(t, b): (f32, f32), cap: f32| ((t + b) / 2.0) / cap;
         let (m, o) = (centre(misans.heading.ink(em), misans.heading.cap(em)), centre((top, bottom), cap));
         assert!((m - o).abs() < 0.02, "capitals sit alike in a row: {m} {o}");
+    }
+
+    #[test]
+    fn a_typeface_loaded_from_its_file_is_mapped_and_draws_the_same() {
+        let dir = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../resources/fonts"));
+        let loaded = Fonts::load(dir.join("MiSansVF.ttf"), 0, dir.join("KirkMono-Regular.ttf")).unwrap();
+        let bundled = bundled();
+        assert!(loaded.body.has('中') && loaded.mono.has('A'));
+        let scale = PxScale::from(32.0);
+        assert_eq!(loaded.heading.glyph('中', scale).0, bundled.heading.glyph('中', scale).0);
+        assert_eq!(loaded.axes(), bundled.axes());
     }
 
     #[test]

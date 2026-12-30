@@ -809,7 +809,7 @@ fn scan_root() -> Result<RootStatus, RootError> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
         Err(e) => return Err(RootError::Failed(format!("{e:#}"))),
     }
-    modules.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()).then_with(|| a.dir.cmp(&b.dir)));
+    modules.sort_by_cached_key(|m| (m.name.to_lowercase(), m.dir.clone()));
     Ok(RootStatus {
         magisk: root.join("magisk").exists() || root.join("magisk.db").exists(),
         kernelsu: root.join("ksu").exists() || root.join("ksud").exists(),
@@ -1604,7 +1604,10 @@ fn read_folder(path: &Path) -> Result<Vec<FileRow>> {
         let name = full.file_name().with_context(|| format!("{} has no name", full.display()))?.to_string_lossy().into_owned();
         rows.push(FileRow { name, kind, size: meta.len(), modified: meta.mtime(), mode: meta.mode(), uid: meta.uid(), gid: meta.gid() });
     }
-    rows.sort_by_key(|r| (!matches!(r.kind, FileKind::Folder { .. } | FileKind::Link { folder: true, .. }), r.name.to_lowercase()));
+    // Folders first, then by name without case. Building each key once
+    // keeps a folder of thousands of files from lowercasing every name on
+    // each comparison.
+    rows.sort_by_cached_key(|r| (!matches!(r.kind, FileKind::Folder { .. } | FileKind::Link { folder: true, .. }), r.name.to_lowercase()));
     Ok(rows)
 }
 
@@ -1812,6 +1815,14 @@ pub fn hold_partitions() {
     for why in unmarked {
         let _ = skyward_sys::kmsg(&format!("guard: not marked read-only, still refused to Skyward: {why}"));
     }
+}
+
+/// Whether each shown frame's time is written to the error stream. Left off
+/// unless `SKYWARD_TRACE_FRAMES` is set, so drawing a frame takes no clock
+/// reading, formatting or write on the phone.
+fn trace_frames() -> bool {
+    static TRACE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *TRACE.get_or_init(|| std::env::var_os("SKYWARD_TRACE_FRAMES").is_some())
 }
 
 /// The pages, and all the loop that runs them holds from one turn to the
@@ -2541,10 +2552,12 @@ impl<'a> Pages<'a> {
         if panel.is_some() {
             // A display turned off comes on again with a frame drawn for it.
             if self.app.take_dirty() || !self.surface.is_on() {
-                let t0 = Instant::now();
+                let t0 = trace_frames().then(Instant::now);
                 self.app.compose(&mut self.screen, &self.fonts, &self.info, &self.shown_clock, now);
                 self.surface.present(&self.screen)?;
-                eprintln!("frame {:?} in {} ms", self.app.screen(), t0.elapsed().as_millis());
+                if let Some(t0) = t0 {
+                    eprintln!("frame {:?} in {} ms", self.app.screen(), t0.elapsed().as_millis());
+                }
                 if let Some(path) = self.dump {
                     fs::write(path, &self.screen.data).with_context(|| format!("write {}", path.display()))?;
                 }

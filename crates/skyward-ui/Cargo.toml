@@ -64,7 +64,10 @@ proc-macro2 = "1.0.107"
 syn = { version = "2.0.119", features = ["full", "visit"] }
 toml = { workspace = true }
 
+[target.'cfg(unix)'.dependencies]
+# The typeface files are mapped into memory as they are rather than copied.
+libc = { workspace = true }
+
 [target.'cfg(target_os = "android")'.dependencies]
 drm = "0.15.0"
 drm-ffi = "0.9.1"
-libc = { workspace = true }
