@@ -5,8 +5,8 @@
 
 - 上游基线：`kirklin/skyward` v0.6.1（`99785c2`，2026-12-12）
 - 本仓库：`QW351784/skyward`，分支 `fusion`
-- 主机测试：`skyward-ui` **552 通过 / 0 失败**，`skyward` 23、`skyward-block` 54、`skyward-vab` 16、`skyward-lp` 19、`skyward-crypto` 58、`skyward-install` 205、`skyward-pack` 12 通过；主机与 Android 目标严格 clippy 零警告。
-- 构建：GitHub Actions 仍为 disabled，本轮只在云主机本地重建 `dipper`（小米 8）与 `lmi`（Redmi K30 Pro）两个镜像（第十轮代码提交 `6232c0e`）。
+- 主机测试：`skyward-ui` **558 通过 / 0 失败**，`skyward` 23、`skyward-block` 54、`skyward-vab` 16、`skyward-lp` 19、`skyward-crypto` 58、`skyward-install` 205、`skyward-pack` 12 通过；主机与 Android 目标严格 clippy 零警告。
+- 构建：GitHub Actions 仍为 disabled，本轮只在云主机本地重建 `dipper`（小米 8）与 `lmi`（Redmi K30 Pro）两个镜像（第十一轮代码提交 `ed7ad43`）。
 
 ## 1. 对照矩阵
 
@@ -72,6 +72,12 @@
 | 20 | **ZIP 完整性校验（手动 + 刷前自动）** | TWRP / 第三方 Recovery 的 Zip 校验、Digest 检查思路 | `skyward-install/src/archive.rs::verify_zip`；`filework::Task::VerifyZip`；`app/manager.rs::{FileTask::VerifyZip,JobEnd::ZipChecked}`；`pages.rs::{file_info,file_job}`；`Install.verify_zip`、`Switch::VerifyZip`；`ui.rs::before_package` | 文件详情页对 `.zip` 新增「测试压缩包完整性」：后台按 1 MiB 分块把所有条目读到末尾，由 zip 校验每个条目的 CRC，显示字节/条目进度并可停止；完成后显示条目数、文件数、解压后总大小和通过说明，损坏包停在任务页显示具体失败条目。安装页选项新增「刷前校验压缩包完整性」（默认关闭、随设置保存）：开启后 `before_package` 在打开 `.zip` 安装包前先完整校验，失败时提示原因、停止刷机并暂停队列，行为与 SHA-256 sidecar 校验失败一致。 |
 | 21 | **ZIP 内容清单** | OrangeFox / TWRP 文件管理器查看压缩包内容 | `skyward-install/src/archive.rs::list_zip`；`app/ziplist.rs`、`Screen::ZipList`、`Action::ListZipEntry`、`Effect::ListZip`；`pages.rs::zip_contents` | 文件详情页对 `.zip` 新增「查看压缩包内容」：只读中央目录，不解压不修改任何文件；页面显示压缩包名、路径、条目总数以及每个条目的名称和解压后大小，最多列出前 500 项，超过时提示「仅显示前 N 项，共 M 项」，空压缩包也有明确提示。 |
 
+### 1.10 第十一轮（自定义界面字体）
+
+| # | 功能 | 来源 | 实现位置 | 说明 |
+|---|------|------|----------|------|
+| 22 | **自定义界面字体** | 用户新增需求（自定义字体） | `skyward-ui/src/font.rs::{check_bytes,load_owned}`；`skyward-ui/src/settings.rs`（`custom_font` 持久化）；`pages.rs::{custom_font,file_info,settings,font_license}`；`app::{Action::UseFontEntry,ResetFont,Effect::UseCustomFont,ResetFont}`；`skyward/src/settings.rs::{load_custom_font,write_custom_font,remove_custom_font}`；`skyward/src/ui.rs::{set_custom_font,reset_custom_font,install_font}` | 文件详情页对 `.ttf/.otf/.ttc` 文件新增「设为界面字体」：校验字体可解析、字体族/版本齐全、覆盖基本拉丁字母/数字/常用标点且不超过 64 MiB，通过后原子写入恢复存储 `skyward/custom-font.ttf` 并立即换用，失败保留原字体并提示原因。设置页新增「界面字体」入口，显示当前字体族、版本、来源，自定义字体可「恢复默认字体」；字体许可页同步显示自定义授权说明。设置 JSON 新增 `custom_font`，下次启动从恢复存储读取，文件缺失或损坏自动回退内置 MiSans 并提示；内存装载避免卸载存储分区时被映射占用。15 种语言新增文案，终端仍固定使用 KirkMono 等宽字体。 |
+
 ### 1.9 调研到但**尚未**移植的功能与原因
 
 调研来源：LR.Team / wzsx150 修改版 TWRP（联想社区、MIUI 社区帖）、OrangeFox Wiki / changelog、XDA 修改版 TWRP 与 30 项一键工具帖、DFE-NEO / RO2RW 教程、TWRP 3.7.1 官方更新日志与 4PDA 功能清单。
@@ -88,7 +94,7 @@
 | `rm -rf` 代替格式化、反转底排按钮、跳过备份空间检测 | LR.Team / TWRP 设置 | 属于行为偏好设置；其中 `rm -rf` 会绕过文件系统重建语义，不默认移植。24 小时制已固定为 24 小时格式。 |
 | Android 17 QPR2 Synthetic Password v4 解密 | OrangeFox R12.0_10 | 属 `skyward-crypto` 密钥派生兼容，需对照 OrangeFox C++ 并用真机加密 data 验收。 |
 
-> 结论：通用、可回退的功能已分轮合入 21 项；仍需改机型私有分区/内核 gadget 或需要真机加密分区验收的项目逐条列在上表，没有用假按钮冒充完成。
+> 结论：通用、可回退的功能已分轮合入 22 项；仍需改机型私有分区/内核 gadget 或需要真机加密分区验收的项目逐条列在上表，没有用假按钮冒充完成。
 
 ## 2. 第二轮改动地图
 
@@ -325,3 +331,27 @@ Cargo.toml                               13 个核心库启用 opt-level = 3，�
 | 镜像重建（提交 `6232c0e`） | dipper `.img` 67,108,864 字节 / SHA-256 `c48e8e4c63840f0836d118ebba17a760a0c8a65542d99a1c2da2ea661d1445dc`；lmi `.img` 134,217,728 字节 / SHA-256 `3d2dd94b7f280bb0efc6a5f5138bce00efdabce38e9335e2a73c698dde81c66e`；两个镜像内嵌 `system/bin/recovery` 的 SHA-256 均回读为 `35f0eb0e78525a1c8da7e047e280cdbf7ae456641df976bcc804b7cabf327093` |
 | 未验证 | 未上真机测启动耗时、帧率或内存占用；以上是主机单测、静态开销消除与打包验证，不虚构真机百分比 |
 | 交付压缩包 | dipper `skyward-6232c0e-dipper-lineage-22.2-20261219.zip` 50,835,751 字节 / SHA-256 `a397d2d18959fd3daed887a2de98994621bd2e95cfb6b28c94c1197e0ecf32e2`；lmi `skyward-6232c0e-lmi-lineage-23.2-20261223.zip` 58,518,223 字节 / SHA-256 `273595c4c06df56595613597d7257b5eca3a5cbe3f3aa73b0a5bf2b22682b02f`，`unzip -tq` 均无错误 |
+
+
+## 12. 第十一轮：自定义界面字体
+
+第十一轮为恢复模式加入可持久化的自定义界面字体：
+
+- **选字体**：文件管理器中打开 `.ttf`、`.otf` 或 `.ttc` 字体文件（扩展名不区分大小写），文件详情页新增「设为界面字体」；点击后由运行时校验、复制并生效。非字体文件与文件夹不显示该操作。
+- **校验与保护**：`Fonts::check_bytes` 先要求字体族、版本名表可读，`ab_glyph` 可解析，且覆盖 `A-Z`、`a-z`、`0-9` 与常用 ASCII 标点；空文件、超过 64 MiB、缺基本拉丁字符或解析失败的字体都会被拒绝，当前字体保持不变，页面提示失败原因。
+- **持久化与启动**：字体字节原子写到恢复存储的 `skyward/custom-font.ttf`（有 `/metadata` 用 `/metadata/skyward/custom-font.ttf`，小米 8 无 metadata 时用 `/cache/skyward/custom-font.ttf`），设置 JSON 增加 `custom_font`。下次启动在挂载存储分区时把字体字节读入内存并关闭文件后再卸载分区，`Fonts::load_owned` 接管字节，避免 mmap 占用挂载点导致卸载失败；文件缺失或损坏自动回退内置 MiSans 并提示。
+- **切回默认**：设置 → 界面字体页显示当前字体族、版本与来源（内置/自定义）；自定义字体生效时提供「恢复默认字体」，删除持久化字体文件、换回内置 MiSans，并把 `custom_font` 写回 `false`。
+- **语言与终端**：换用自定义字体后重新调用 `speak_only`，只提供该字体能画出语言名的语言；界面许可页对非 OFL 自定义字体改用自定义授权说明，不再误显示 MiSans 协议；终端等宽字体仍固定使用 KirkMono。
+- **文案**：15 个语言文件均新增 `[custom_font]` 文案段，并通过字体覆盖与多语言结构测试。
+
+### 12.1 验证（第十一轮）
+
+| 检查 | 结果 |
+|------|------|
+| 主机 `skyward-ui` 单测 | **558 通过 / 0 失败**（新增设置持久化、字体校验、文件页动作、字体页、提示文案、owned 字体加载等测试） |
+| 主机 `skyward` 主程序单测 | 23 通过 / 0 失败 |
+| 严格 clippy | 主机 `cargo clippy --locked --offline --workspace --all-targets -- -D warnings` 与 Android `cargo ndk -t arm64-v8a --platform 30 clippy --locked --offline --workspace --all-targets -- -D warnings` 均零警告 |
+| ARM64 release 主程序 | 12,379,136 字节（较第十轮 +33,000 左右，具体 12,346,144 → 12,379,136），SHA-256 `07be891e1a09ed01eaaeb4b11b7efbb388df6bc38dfa724ddf6b14d0d7b5688f`；dipper 压缩 ramdisk 34,236,610，lmi 34,689,076 |
+| 镜像（代码提交 `ed7ad43`） | dipper `.img` 67,108,864 字节 / SHA-256 `21ac1168b100138086d1c543582f2953347e472183635ede6cad5062457275d1`；lmi `.img` 134,217,728 字节 / SHA-256 `3937bc3bb2ade676e0667501a6b302bb83aa951d6215d6297d8bb138587bf635`；两镜像内嵌 `system/bin/recovery` 回读 SHA-256 均为 `07be891e1a09ed01eaaeb4b11b7efbb388df6bc38dfa724ddf6b14d0d7b5688f` |
+| 交付压缩包 | dipper `skyward-ed7ad43-dipper-lineage-22.2-20261219.zip` 50,851,173 字节 / SHA-256 `786a89284250ff5455a3b751bc72d052bb63740e101d911c2bc1162e5428c1d5`；lmi `skyward-ed7ad43-lmi-lineage-23.2-20261223.zip` 58,535,581 字节 / SHA-256 `8d32f89c247a7fa4da4b1d00c8e240431b2556d4bba48ccf2ca43dbb9784744a`；`unzip -tq` 均无错误 |
+| 未验证 | 本功能通过主机单测、Android clippy 与本地镜像打包验证；尚未在真机上实际读取存储字体、切换自定义字体与重启回退，真机验收前不宣称已实机通过 |
