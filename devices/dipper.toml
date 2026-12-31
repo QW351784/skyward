@@ -7,11 +7,13 @@
 # `/data` is ext4 with file-based FBE only (no metadata encryption).
 #
 # Sources:
-#   LineageOS/android_device_xiaomi_dipper, lineage-22.2
-#   LineageOS/android_device_xiaomi_sdm845-common, lineage-22.2
-#   LineageOS/android_kernel_xiaomi_sdm845, lineage-22.2
+#   Halcyon 17.0 Calla Beta 20261219 recovery image (Android 17, SDK 37)
+#   BayerischeMotorenWerke/android_device_xiaomi_dipper, 16.2
+#   BayerischeMotorenWerke/android_device_xiaomi_sdm845-common, 16.2
+#   BayerischeMotorenWerke/android_kernel_xiaomi_sdm845
+#   LineageOS/android_device_xiaomi_dipper, lineage-22.2 (panel and partition layout)
 #   TeamWin/android_device_xiaomi_dipper, android-9.0 (panel and partition layout)
-#   recovery.fstab from the LineageOS 22.2 20261219 recovery image
+#   recovery.fstab from the Halcyon 17.0 20261219 recovery image
 
 [device]
 codename = "dipper"
@@ -63,7 +65,7 @@ efs = ["modemst1", "modemst2", "fsg", "fsc", "persist"]
 permissive = ["recovery", "adbd", "su", "kernel"]
 
 [stock]
-# LineageOS 22.2 build 20261219 recovery, used as the base image.
-version = "lineage-22.2-20261219"
-image = "https://mirror.freedif.org/lineageos/full/dipper/20261219/recovery.img"
-recovery = "e6eed0d7b9d4fc1c2abfee59b635fdabe46098e3177c121d930a0e9ba6b55c9d"
+# Halcyon 17.0 Calla Beta build 20261219 recovery, Android 17 (SDK 37), used as the base image.
+version = "halcyon-17.0-20261219-1028"
+image = "https://get.hlcyn.org/api/download/beta/calla/dipper/gms/20261219-1028/recovery.img"
+recovery = "d586b34a19af346f2da410c0601d7be81393a1abf947d7a2329b042d212e854f"

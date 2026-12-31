@@ -7,10 +7,11 @@
 # loaded.
 #
 # Sources:
-#   LineageOS/android_device_xiaomi_lmi, lineage-23.2
+#   Evolution X 17.0 20260728 (12.0 Unofficial) recovery image (Android 17, SDK 37)
+#   LineageOS/android_device_xiaomi_lmi, lineage-23.2 (device layout and fstab)
 #   LineageOS/android_device_xiaomi_sm8250-common, lineage-23.2
 #   LineageOS/android_kernel_xiaomi_sm8250, lineage-23.2
-#   recovery.fstab from the LineageOS 23.2 20261223 recovery image
+#   recovery.fstab from the Evolution X 17.0 20260728 recovery image
 
 [device]
 codename = "lmi"
@@ -48,7 +49,7 @@ efs = ["modemst1", "modemst2", "fsg", "fsc", "persist"]
 permissive = ["recovery", "adbd", "su", "kernel"]
 
 [stock]
-# LineageOS 23.2 build 20261223 recovery, used as the base image.
-version = "lineage-23.2-20261223"
-image = "https://mirror.freedif.org/lineageos/full/lmi/20261223/recovery.img"
-recovery = "180399764d1900191e40cadba2e5a5d707ea1a52037e9c251ea40250136e1447"
+# Evolution X 17.0 20260728 (12.0 Unofficial) recovery, Android 17 (SDK 37), used as the base image.
+version = "EvolutionX-17.0-20260728-lmi-12.0"
+image = "https://github.com/QW351784/skyward/releases/download/android17-stock/lmi-evolutionx17-20260728-recovery.img"
+recovery = "a06bd0eb17ad9a53ea6cb45f2fee80026033107d73f2e60efdc26f7dad491f9d"
