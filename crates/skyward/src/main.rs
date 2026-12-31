@@ -648,6 +648,11 @@ fn bring_up(
     for path in load_modules(cfg, &cfg.modules.load)? {
         skyward_sys::kmsg(&format!("loaded {}", path.display()))?;
     }
+    // OrangeFox R12.0_10 enables configuration-channel toggling for some
+    // Qualcomm OTG accessories that otherwise fail to connect. The nodes
+    // exist only on phones whose charger driver exposes them, so writing
+    // one is best-effort and does nothing on older devices.
+    enable_otg_cc_toggle();
     if !cfg.owners.is_empty() {
         let handed = hand_over(&cfg.owners)?;
         skyward_sys::kmsg(&format!("{handed} of the phone's own files handed to the accounts its init gives them"))?;
@@ -707,6 +712,38 @@ fn bring_up(
     }
     keys::start(&steps, &module_folders(cfg)?)?;
     agree_on_the_notes_key(&registering)
+}
+
+/// The sysfs knobs some Qualcomm recovery kernels expose for USB Type-C
+/// configuration-channel toggling. Enabling it lets OTG accessories that
+/// need a CC re-probe connect; phones without such a knob are left alone.
+#[cfg(target_os = "android")]
+const OTG_CC_TOGGLE_PATHS: &[&str] = &[
+    "/sys/class/qcom-battery/cc_toggle",
+    "/sys/class/power_supply/battery/cc_toggle",
+];
+
+#[cfg(target_os = "android")]
+fn enable_otg_cc_toggle() {
+    let paths: Vec<&Path> = OTG_CC_TOGGLE_PATHS.iter().map(Path::new).collect();
+    enable_otg_cc_toggle_at(&paths);
+}
+
+#[cfg(any(target_os = "android", test))]
+fn enable_otg_cc_toggle_at(paths: &[&Path]) {
+    for path in paths {
+        if !path.exists() {
+            continue;
+        }
+        match std::fs::write(path, b"1") {
+            Ok(()) => {
+                let _ = skyward_sys::kmsg(&format!("turned on USB configuration-channel toggling at {}", path.display()));
+            }
+            Err(e) => {
+                let _ = skyward_sys::kmsg(&format!("could not turn on USB configuration-channel toggling at {}: {e}", path.display()));
+            }
+        }
+    }
 }
 
 /// How long a file handed over may take to be there once the modules are
@@ -1460,5 +1497,16 @@ mod tests {
         assert!(!starts_as_recovery(OsStr::new("recovery"), &os(&["-V"])));
         assert!(!starts_as_recovery(OsStr::new("skyward"), &os(&[])));
         assert!(!starts_as_recovery(OsStr::new("7za"), &os(&[])));
+    }
+
+    #[test]
+    fn otg_cc_toggle_writes_only_existing_nodes() {
+        let dir = tempfile::tempdir().unwrap();
+        let node = dir.path().join("cc_toggle");
+        let missing = dir.path().join("no_such_node");
+        std::fs::write(&node, "0").unwrap();
+        enable_otg_cc_toggle_at(&[&node, &missing]);
+        assert_eq!(std::fs::read_to_string(&node).unwrap(), "1");
+        assert!(!missing.exists());
     }
 }

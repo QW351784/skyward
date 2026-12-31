@@ -530,6 +530,7 @@ fn open_user_files(service: &KeyMint, user: u32, credential: Option<&[u8]>, owne
         (Bound::Secdiscardable(secdiscardable), None) => (crate::user::protector_secret(&stretched, secdiscardable), None),
     };
     let held = crate::keystore2::key_blob(Path::new(crate::keystore2::DATABASE), &protector.key_alias())?;
+    let layout = crate::user::blob_layout(&protector.blob)?;
     let content = crate::user::content(&protector.blob)?;
     if content.len() < NONCE_BYTES + TAG_BYTES {
         anyhow::bail!("the user's blob is too short to hold anything");
@@ -539,7 +540,7 @@ fn open_user_files(service: &KeyMint, user: u32, credential: Option<&[u8]>, owne
         .gcm_decrypt(&held, &[], nonce, body, note.as_ref())
         .context("open what the secure world holds the user's blob closed with")?;
     let synthetic_password = crate::user::open_inner(&secret, &inner)?;
-    let file_secret = crate::user::file_secret(&synthetic_password);
+    let file_secret = crate::user::file_secret(&synthetic_password, layout)?;
 
     let mode = std::fs::read_to_string(FILE_MODE).with_context(|| format!("read {FILE_MODE}"))?;
     let wrapped = crate::fscrypt::hardware_wrapped(mode.trim());
@@ -554,7 +555,7 @@ fn open_user_files(service: &KeyMint, user: u32, credential: Option<&[u8]>, owne
     if user == OWNER {
         show_owner_storage()?;
     }
-    secret_note(user, &synthetic_password)
+    secret_note(user, &synthetic_password, layout)
 }
 
 /// What the secure world wrote for a user's own secret, which is what the
@@ -571,14 +572,14 @@ struct Note {
 
 /// Have the secure world check the user's own secret, so the keys the
 /// phone keeps for that user can be used.
-fn secret_note(user: u32, synthetic_password: &[u8]) -> Result<Note> {
+fn secret_note(user: u32, synthetic_password: &[u8], layout: u8) -> Result<Note> {
     let handle = blobs(user).join(SECRET_HANDLE);
     if !handle.is_file() {
         return Ok(Note::default());
     }
     let enrolled = std::fs::read(&handle).with_context(|| format!("read {}", handle.display()))?;
     let (binder, hardware) = (Binder::open()?, Binder::hardware()?);
-    let password = crate::user::secret_gatekeeper_password(synthetic_password);
+    let password = crate::user::secret_gatekeeper_password(synthetic_password, layout)?;
     let asked = Gatekeeper::open(&binder, &hardware)
         .and_then(|gatekeeper| gatekeeper.verify(user, &enrolled, &password))
         .with_context(|| format!("have the secure world check the secret behind user {user}'s credential"));

@@ -8,7 +8,7 @@ use aes_gcm::aead::{Aead, KeyInit};
 use aes_gcm::{Aes256Gcm, Key, Nonce};
 use anyhow::{bail, ensure, Result};
 use hmac::{Hmac, Mac};
-use sha2::Sha256;
+use sha2::{Sha256, Sha512};
 
 /// The phone's owner, the first of its users.
 #[cfg(any(target_os = "android", test))]
@@ -38,10 +38,11 @@ const STRETCHED_BYTES: usize = 32;
 const NONCE_BYTES: usize = 12;
 const KEY_BYTES: usize = 32;
 
-/// The layout the blob is written in. Only the newest is read here: the
-/// two before it derive their subkeys another way, and a phone that still
-/// has one has not been through an update in years.
-const LATEST: u8 = 3;
+/// The layouts the blob is read in. Layout 3 is Android 14-16's; layout 4
+/// is Android 17 QPR2's, which derives every key through HMAC-SHA512 and
+/// keeps the synthetic password in its raw SHA-512 form rather than hex.
+/// The older layouts derive their subkeys another way and are not read.
+const READABLE: [u8; 2] = [3, 4];
 
 /// The blob belongs to what the user knows, rather than to a token some
 /// other part of the phone holds.
@@ -259,13 +260,22 @@ pub fn open_inner(secret: &[u8], blob: &[u8]) -> Result<Vec<u8>> {
         .map_err(|_| anyhow::anyhow!("the user's blob did not come apart; the secret is not the one it was closed with"))
 }
 
+/// The layout byte a phone wrote at the front of the blob: 3 for Android
+/// 14-16, or 4 for Android 17 QPR2's HMAC-SHA512 synthetic passwords.
+pub fn blob_layout(blob: &[u8]) -> Result<u8> {
+    let [version, ..] = blob else { bail!("the user's blob says nothing about itself") };
+    ensure!(
+        READABLE.contains(version),
+        "the user's blob is written in layout {version}, and Skyward reads layouts {READABLE:?}"
+    );
+    Ok(*version)
+}
+
 /// What the phone put in the blob, past the two bytes that say how it is
 /// written.
 pub fn content(blob: &[u8]) -> Result<&[u8]> {
-    let [version, kind, rest @ ..] = blob else { bail!("the user's blob says nothing about itself") };
-    if *version != LATEST {
-        bail!("the user's blob is written in layout {version}, and Skyward reads layout {LATEST}");
-    }
+    let [_, kind, rest @ ..] = blob else { bail!("the user's blob says nothing about itself") };
+    blob_layout(blob)?;
     if *kind != BY_CREDENTIAL {
         bail!("the user's blob is kept behind something other than what the user knows");
     }
@@ -273,29 +283,49 @@ pub fn content(blob: &[u8]) -> Result<&[u8]> {
 }
 
 /// The secret a user's own files are wrapped with, from the synthetic
-/// password the blob held.
-pub fn file_secret(synthetic_password: &[u8]) -> Vec<u8> {
-    derived(synthetic_password, FILE_KEY)
+/// password the blob held. Layout 4 derives it with HMAC-SHA512 (still 32
+/// bytes of output); layout 3 uses HMAC-SHA256.
+pub fn file_secret(synthetic_password: &[u8], layout: u8) -> Result<Vec<u8>> {
+    derived(synthetic_password, FILE_KEY, layout)
 }
 
 /// What the secure world checks the user's own secret against. The keys
 /// the phone keeps for a user are guarded by this rather than by what the
 /// user types, so this is what a note for those keys follows from.
-pub fn secret_gatekeeper_password(synthetic_password: &[u8]) -> Vec<u8> {
-    derived(synthetic_password, SECRET_GATEKEEPER)
+pub fn secret_gatekeeper_password(synthetic_password: &[u8], layout: u8) -> Result<Vec<u8>> {
+    derived(synthetic_password, SECRET_GATEKEEPER, layout)
 }
 
 /// One of the keys that follow from the user's secret, under a fixed name
-/// for what it is for.
-fn derived(synthetic_password: &[u8], purpose: &[u8]) -> Vec<u8> {
-    let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(synthetic_password).expect("HMAC takes a key of any length");
-    mac.update(&1u32.to_be_bytes());
-    mac.update(purpose);
-    mac.update(&[0]);
-    mac.update(CONTEXT);
-    mac.update(&((CONTEXT.len() * 8) as u32).to_be_bytes());
-    mac.update(&256u32.to_be_bytes());
-    mac.finalize().into_bytes().to_vec()
+/// for what it is for, in the key derivation the blob's layout uses.
+fn derived(synthetic_password: &[u8], purpose: &[u8], layout: u8) -> Result<Vec<u8>> {
+    match layout {
+        3 => {
+            let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(synthetic_password).expect("HMAC takes a key of any length");
+            mac.update(&1u32.to_be_bytes());
+            mac.update(purpose);
+            mac.update(&[0]);
+            mac.update(CONTEXT);
+            mac.update(&((CONTEXT.len() * 8) as u32).to_be_bytes());
+            mac.update(&256u32.to_be_bytes());
+            Ok(mac.finalize().into_bytes().to_vec())
+        }
+        4 => {
+            // Android 17 QPR2 switched the SP800-108 PRF to HMAC-SHA512
+            // for CNSA compliance; the output is still the first 32 bytes.
+            let mut mac = <Hmac<Sha512> as Mac>::new_from_slice(synthetic_password).expect("HMAC takes a key of any length");
+            mac.update(&1u32.to_be_bytes());
+            mac.update(purpose);
+            mac.update(&[0]);
+            mac.update(CONTEXT);
+            mac.update(&((CONTEXT.len() * 8) as u32).to_be_bytes());
+            mac.update(&256u32.to_be_bytes());
+            let mut out = mac.finalize().into_bytes().to_vec();
+            out.truncate(KEY_BYTES);
+            Ok(out)
+        }
+        other => bail!("the synthetic password layout {other} has no key derivation here"),
+    }
 }
 
 #[cfg(test)]
@@ -331,9 +361,28 @@ mod tests {
     #[test]
     fn the_blob_says_how_it_is_written_before_anything_else() {
         assert_eq!(content(&[3, 0, 9, 9]).unwrap(), &[9, 9]);
+        assert_eq!(blob_layout(&[4, 0, 9]).unwrap(), 4);
+        assert_eq!(content(&[4, 0, 9, 9]).unwrap(), &[9, 9]);
         assert!(content(&[2, 0, 9]).is_err(), "an older layout");
+        assert!(content(&[5, 0, 9]).is_err(), "a newer layout than this code knows");
         assert!(content(&[3, 1, 9]).is_err(), "kept behind something else");
         assert!(content(&[3]).is_err());
+    }
+
+    /// The FIXED_SP value and expected keys are the known-answer vectors
+    /// from AOSP's SyntheticPasswordTests: layouts 3 and 4 derive the same
+    /// keys in different ways, and layout 4 keeps the synthetic password
+    /// as raw hash bytes rather than as 128 hex characters.
+    #[test]
+    fn the_synthetic_password_keys_match_android_17_qpr2() {
+        let fixed = "A2A9F8A7DF3332B5A520789908170721C369ACA5ADFFF6561C9C569B41A0A1D1A9F5D176BE657838F410244CC8301578085BDD4B77762C209AE6138BFC2E7BF2";
+        let v3 = fixed.as_bytes();
+        let v4 = hex::decode(fixed).unwrap();
+        assert_eq!(hex::encode(file_secret(v3, 3).unwrap()), "c3f1d5361f13d2b223e320371d09aafce3845882e4cb296c035804b19a5b78ed");
+        assert_eq!(hex::encode(secret_gatekeeper_password(v3, 3).unwrap()), "c95365246147a571b79bd0d6310c5a140681df4cea746bde64cf480e295e44d3");
+        assert_eq!(hex::encode(file_secret(&v4, 4).unwrap()), "0d1dd5330719ad141b74232f620d66ef9249f17703f91bc644ad1da9c12ac6d8");
+        assert_eq!(hex::encode(secret_gatekeeper_password(&v4, 4).unwrap()), "88f8e32c028d245546fca3ee2cdd6b42e943880b2819686cec94f189ba3cff84");
+        assert!(file_secret(&v4, 5).is_err(), "an unknown layout is refused, not guessed");
     }
 
     #[test]
