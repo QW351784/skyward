@@ -102,6 +102,11 @@ enum Cmd {
         /// held, and nothing that writes started, to bring a port up.
         #[arg(long)]
         read_only: bool,
+        /// Sign the AVB footer with this RSA key (PEM) using SHA256_RSA4096.
+        /// Without it the footer is unsigned (algorithm NONE), which some
+        /// bootloaders refuse for a custom recovery.
+        #[arg(long)]
+        avb_key: Option<PathBuf>,
         #[arg(long)]
         out: PathBuf,
     },
@@ -159,7 +164,7 @@ fn main() -> Result<()> {
             img.kernel = BootImage::read(&kernel)?.kernel;
             write(&out, &img, &img.to_bytes()?)
         }
-        Cmd::Recovery { stock, binary, system_init, config, supplicant, font, font_license, mono, mono_license, kernel, dtb, recovery_dtbo, recovery_fstab, read_only, out } => {
+        Cmd::Recovery { stock, binary, system_init, config, supplicant, font, font_license, mono, mono_license, kernel, dtb, recovery_dtbo, recovery_fstab, read_only, avb_key, out } => {
             let size = partition_size(&stock)?;
             let mut img = BootImage::read(&stock)?;
             let read = |p: &PathBuf| std::fs::read(p).with_context(|| format!("read {}", p.display()));
@@ -274,7 +279,11 @@ fn main() -> Result<()> {
             // below it is refused as a rollback even unlocked.
             let rollback_index = avb::stock_rollback_index(&std::fs::read(&stock).with_context(|| format!("read {}", stock.display()))?)
                 .with_context(|| format!("{} has no vbmeta image the rollback index is read of", stock.display()))?;
-            write(&out, &img, &avb::footed(&bytes, "recovery", size, &Sha256::digest(&bytes), rollback_index)?)
+            let whole = match &avb_key {
+                Some(key) => avb::signed(&bytes, "recovery", size, key, rollback_index)?,
+                None => avb::footed(&bytes, "recovery", size, &Sha256::digest(&bytes), rollback_index)?,
+            };
+            write(&out, &img, &whole)
         }
         Cmd::Stock { config, out } => {
             let stock = skyward_config::DeviceConfig::load(&config)?.stock.with_context(|| format!("{} names no stock build", config.display()))?;

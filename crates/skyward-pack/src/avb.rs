@@ -6,8 +6,15 @@
 //! anything but a vbmeta image, as a stock footer left behind an image
 //! written over the start of the partition does.
 
-use anyhow::{ensure, Result};
+use anyhow::{Context, Result, ensure};
 use sha2::{Digest, Sha256};
+use std::path::Path;
+use std::process::Command;
+
+/// avbtool 1.3.0, vendored beside the signing key: unlike an unsigned footer
+/// (`--algorithm NONE`), a signed vbmeta is what the bootloaders of phones
+/// such as Xiaomi's accept when booting a custom recovery.
+const AVBTOOL: &[u8] = include_bytes!("../../../resources/avb/avbtool.py");
 
 /// The unit avbtool lays an image and its vbmeta image out in.
 const BLOCK: usize = 4096;
@@ -45,6 +52,46 @@ pub fn footed(image: &[u8], partition: &str, partition_size: usize, salt: &[u8],
     }
     out.resize(partition_size, 0);
     Ok(out)
+}
+
+/// The image signed by avbtool as `SHA256_RSA4096`, laid out over the whole
+/// partition as `avbtool add_hash_footer` does. The stock halcyon and
+/// OrangeFox recoveries for dipper end in a signed vbmeta of this kind; a
+/// footer with `algorithm NONE` was refused by the phone's bootloader.
+pub fn signed(image: &[u8], partition: &str, partition_size: usize, key: &Path, rollback_index: u64) -> Result<Vec<u8>> {
+    let dir = tempfile::tempdir().context("make a folder for avbtool")?;
+    let tool = dir.path().join("avbtool.py");
+    let image_path = dir.path().join("recovery.img");
+    std::fs::write(&tool, AVBTOOL).context("write avbtool.py")?;
+    std::fs::write(&image_path, image).context("write the unsigned recovery image")?;
+    let python = std::env::var_os("PYTHON").unwrap_or_else(|| "python3".into());
+    let output = Command::new(&python)
+        .arg(&tool)
+        .arg("add_hash_footer")
+        .arg("--image")
+        .arg(&image_path)
+        .arg("--partition_size")
+        .arg(partition_size.to_string())
+        .arg("--partition_name")
+        .arg(partition)
+        .arg("--algorithm")
+        .arg("SHA256_RSA4096")
+        .arg("--key")
+        .arg(key)
+        .arg("--rollback_index")
+        .arg(rollback_index.to_string())
+        .output()
+        .with_context(|| format!("run {:?} avbtool add_hash_footer", python))?;
+    ensure!(
+        output.status.success(),
+        "avbtool add_hash_footer failed: {}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let signed = std::fs::read(&image_path).context("read the signed recovery image")?;
+    ensure!(signed.len() == partition_size, "avbtool wrote {} bytes, not {partition_size}", signed.len());
+    ensure!(signed.get(signed.len() - FOOTER_LEN..signed.len() - FOOTER_LEN + 4) == Some(b"AVBf"), "avbtool wrote no AVB footer");
+    Ok(signed)
 }
 
 /// A descriptor saying the first `image_size` bytes of `partition`, salted

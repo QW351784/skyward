@@ -408,3 +408,21 @@ Cargo.toml                               13 个核心库启用 opt-level = 3，�
 | 镜像（配置提交 `c7fee04`） | dipper `skyward-dipper-a17.img` 67,108,864 字节 / SHA-256 `7f5c7849955fe2454c60f2754f525c018f5c4976b0333e606640fa462da9826f`，压缩 ramdisk 35,811,436；lmi `skyward-lmi-a17.img` 134,217,728 字节 / SHA-256 `8880976f81a8e9b4d959c4d445af5f8fcee2f5e487383fa4fdc1a52634f59e5e`，压缩 ramdisk 35,008,233；两镜像回读 `OsVersionPatch(17.0.0, ...)`、SDK 37，且内嵌 `system/bin/recovery` 均为 `e98ecd47…bb1` |
 | 交付压缩包（`skyward-fusion-build/round13-delivery/`） | dipper `skyward-c7fee04-dipper-halcyon-17.0-20261219.zip` 59,136,502 字节 / SHA-256 `a46f37c04d273e0503c6551e51c92549a88c457b39fe02b3d531707c267a49ae`；lmi `skyward-c7fee04-lmi-evolutionx-17.0-20260728.zip` 56,246,931 字节 / SHA-256 `0a10450d7ec51bb9f3715755ca308268b31ef2d47e47559fff8735759db795c0`；`unzip -tq` 均无错误 |
 | 未验证 | 两台新底包都只做了镜像头、`prop.default`、配置与打包回读验证；没有在真机上验证开机、触屏或解密，不宣称实机通过。原有 24 项融合功能保持不变。 |
+
+## 15. 第十四轮：修复 dipper 启动失败（AVB 改为 RSA4096 签名）
+
+小米 8（dipper）真机刷入第十三轮镜像后仍回 fastboot，而同机刷 Halcyon 原版 recovery 可以启动。对比镜像结构发现：Halcyon 原版、OrangeFox dipper R11.3 的 recovery 结尾都是 **已签名 vbmeta**（`SHA256_RSA4096`，algorithm 2，签名 512 字节），而 `skyward-pack` 之前写入的是 `algorithm NONE` 的未签名 vbmeta；小米 8 的 bootloader 不接受这种未签名 recovery。
+
+- `crates/skyward-pack/src/avb.rs` 新增 `signed()`：调用随仓库携带的 `resources/avb/avbtool.py`（avbtool 1.3.0）执行 `add_hash_footer --algorithm SHA256_RSA4096`，保留底包的 rollback index（1），输出整分区镜像。
+- `skyward-pack recovery` 新增 `--avb-key <PEM>`；不传时保留原未签名 footer 行为，CI（`.github/workflows/build.yml`）固定传 `resources/avb/skyward-avb-4096.pem`（测试签名密钥）。
+- 其余内容与第十三轮 dipper 镜像逐字节一致（前 64,094,208 字节完全相同），只替换了 AVB footer。
+
+### 15.1 验证（第十四轮）
+
+| 检查 | 结果 |
+|------|------|
+| `skyward-pack` 单测 / clippy | 12 通过 / 0 失败；`cargo clippy --locked --offline -p skyward-pack --all-targets -- -D warnings` 零警告 |
+| AVB 校验 | `avbtool verify_image`：`vbmeta: Successfully verified footer and SHA256_RSA4096 vbmeta struct`；`recovery: Successfully verified sha256 hash of recovery.img for image of 64094208 bytes` |
+| 新镜像（dipper） | `skyward-r14-dipper-a17-signed.img` 67,108,864 字节 / SHA-256 `7326f09f16a2da0433b304e4aaa6b6eb3b05fa49b7ffc8a577872e762490ae01`；kernel 28,273,080、压缩 ramdisk 35,811,436；vbmeta offset 64,094,208、size 2,112、algorithm 2、rollback index 1 |
+| 未验证 | 尚未真机刷入验证启动；`lmi` 未用新签名流程重打。 |
+
