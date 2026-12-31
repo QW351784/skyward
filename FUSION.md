@@ -190,8 +190,8 @@ crates/skyward/src/ui.rs                    preflash_backup / package_digest_ok 
 
 | 机型 | codename | super | 触屏/内核 | userdata | 基础镜像 |
 |------|----------|-------|-----------|----------|----------|
-| Xiaomi MI 8 | `dipper` | retrofit：metadata 在 `system` 开头，空间在 `system`/`vendor`/`cust` | ST FTS V521、面板、F2FS 内核内置，`sources=[]` | ext4 FBE v1（`fileencryption=ice`） | LineageOS 22.2 20261219 `recovery.img`，64 MiB |
-| REDMI K30 Pro | `lmi` | 单一物理 `super` | FTS_MI / xiaomi_touchfeature、EROFS 内核内置，`sources=[]` | F2FS FBE + metadata encryption，密钥在 `/metadata` | LineageOS 23.2 20261223 `recovery.img`，128 MiB |
+| Xiaomi MI 8 | `dipper` | retrofit：metadata 在 `system` 开头，空间在 `system`/`vendor`/`cust` | ST FTS V521、面板、F2FS 内核内置，`sources=[]` | ext4 FBE v1（`fileencryption=ice`） | Halcyon 17.0 Calla Beta 20261219 `recovery.img`，Android 17（SDK 37），64 MiB |
+| REDMI K30 Pro | `lmi` | 单一物理 `super` | FTS_MI / xiaomi_touchfeature、EROFS 内核内置，`sources=[]` | F2FS FBE + metadata encryption，密钥在 `/metadata` | Evolution X 17.0 20260728（12.0 Unofficial）`recovery.img`，Android 17（SDK 37），128 MiB |
 
 两台机器都开启 `[partitions] writable` 白名单保护：只允许 recovery 自己及 ROM/内核 zip 需要写的分区可写，其余
 `/dev/block/by-name` 分区与整块 UFS 设备（`sda`…`sdf`）在启动时标记只读。`[selinux] permissive` 为
@@ -387,3 +387,24 @@ Cargo.toml                               13 个核心库启用 opt-level = 3，�
 | 镜像（代码提交 `6eaaf2a`） | dipper `skyward-dipper-r12.img` 67,108,864 字节 / SHA-256 `d51c83a97c3f29ca10ef8fae9d3c572fded8fb78ba04da9d0e1f0de99c1451aa`，压缩 ramdisk 34,263,606；lmi `skyward-lmi-r12.img` 134,217,728 字节 / SHA-256 `f777f57903d97d91128ef8bb182e2f7185eb5c1c945b41f5b392d4005fff7ad5`，压缩 ramdisk 34,716,120；两镜像内嵌 `system/bin/recovery` 回读均是 `e98ecd47…bb1` |
 | 交付压缩包（`skyward-fusion-build/round12-delivery/`） | dipper `skyward-6eaaf2a-dipper-lineage-22.2-20261219.zip` 50,780,908 字节 / SHA-256 `457091d1247dce3bd2041cbf885daa2bc1aed633d92d7fcbc84e2c5ad096a14d`；lmi `skyward-6eaaf2a-lmi-lineage-23.2-20261223.zip` 58,477,077 字节 / SHA-256 `3dac64b2348a8e73ecc6ffb276067735c0bc44b621784fbca27b65d86ee41d72`；`unzip -tq` 均无错误 |
 | 未验证 | 合成密码 v4 仅有 AOSP 已知向量单测与编译/打包验证，没有 Android 17 QPR2 真机加密数据可测；OTG CC 切换没有 peridot 或 OTG 配件可实测；三款更新均未做真机验收，不宣称实机通过 |
+
+## 14. 第十三轮：dipper / lmi 底层切换到 Android 17
+
+用户要求两台交付镜像的底层都改为 Android 17。官方 LineageOS 目前没有这两款的 Android 17 版本（dipper 停在 22.2 / Android 15，lmi 停在 23.2 / Android 16），因此改用仍保持 stock recovery 布局的 Android 17 底包，并用 `skyward-pack recovery` 重新打包：
+
+| 机型 | Android 17 底包 | 核验结果 |
+|------|-----------------|----------|
+| `dipper` | Halcyon 17.0 Calla Beta 20261219-1028 官方构建的 `recovery.img`（64 MiB，SHA-256 `d586b34a19af346f2da410c0601d7be81393a1abf947d7a2329b042d212e854f`）；下载地址已写入 `devices/dipper.toml` 的 `[stock] image` | `skyward-pack list` 头为 `OsVersionPatch(17.0.0, 2026-12)`；`prop.default` 中 `ro.build.version.sdk=37`、`ro.system.build.version.release=17`、`ro.system.build.fingerprint=Xiaomi/halcyon_dipper/dipper:17/...` |
+| `lmi` | Evolution X 17.0 20260728（12.0 Unofficial）ROM 包 `EvolutionX-17.0-20260728-lmi-12.0-Unofficial.zip` 内的 `recovery.img`（128 MiB，SHA-256 `a06bd0eb17ad9a53ea6cb45f2fee80026033107d73f2e60efdc26f7dad491f9d`）；原包在 SourceForge `evox-lmi` 项目，按 ZIP 中央目录只取 `recovery.img` 解压并校验，同时在 fork 的 `android17-stock` release 附上该镜像，`devices/lmi.toml` 的 `[stock] image` 指向该 HTTPS `.img` 地址 | `skyward-pack list` 头为 `OsVersionPatch(17.0.0, 2026-08)`；`prop.default` 中 `ro.build.version.sdk=37`、`ro.system.build.version.release=17`、`ro.system.build.fingerprint=POCO/lmi/lmi:17/...` |
+
+- `devices/dipper.toml`、`devices/lmi.toml` 的 `[stock]` 版本、下载地址与恢复分区 SHA-256 已同步更新，并随镜像嵌入 `skyward/device.toml`；`cargo test --locked --offline -p skyward-config` 38 通过。
+- 本轮未改 Rust 源码，ARM64 release 主程序仍是 `e98ecd473b0ced97809be04ae7985aeb8c1600bc106df14227028f1142db3bb1`，两台新镜像内嵌 `system/bin/recovery` 回读均为该 SHA-256。
+
+### 14.1 验证（第十三轮）
+
+| 检查 | 结果 |
+|------|------|
+| 配置校验 | `skyward-config` 38 通过 / 0 失败 |
+| 镜像（配置提交 `c7fee04`） | dipper `skyward-dipper-a17.img` 67,108,864 字节 / SHA-256 `7f5c7849955fe2454c60f2754f525c018f5c4976b0333e606640fa462da9826f`，压缩 ramdisk 35,811,436；lmi `skyward-lmi-a17.img` 134,217,728 字节 / SHA-256 `8880976f81a8e9b4d959c4d445af5f8fcee2f5e487383fa4fdc1a52634f59e5e`，压缩 ramdisk 35,008,233；两镜像回读 `OsVersionPatch(17.0.0, ...)`、SDK 37，且内嵌 `system/bin/recovery` 均为 `e98ecd47…bb1` |
+| 交付压缩包（`skyward-fusion-build/round13-delivery/`） | dipper `skyward-c7fee04-dipper-halcyon-17.0-20261219.zip` 59,136,502 字节 / SHA-256 `a46f37c04d273e0503c6551e51c92549a88c457b39fe02b3d531707c267a49ae`；lmi `skyward-c7fee04-lmi-evolutionx-17.0-20260728.zip` 56,246,931 字节 / SHA-256 `0a10450d7ec51bb9f3715755ca308268b31ef2d47e47559fff8735759db795c0`；`unzip -tq` 均无错误 |
+| 未验证 | 两台新底包都只做了镜像头、`prop.default`、配置与打包回读验证；没有在真机上验证开机、触屏或解密，不宣称实机通过。原有 24 项融合功能保持不变。 |
