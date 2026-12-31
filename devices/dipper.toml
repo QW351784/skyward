@@ -59,10 +59,10 @@ writable = [
 efs = ["modemst1", "modemst2", "fsg", "fsc", "persist"]
 
 [selinux]
-# Lineage's recovery policy is stricter than MIUI's stock recovery policy,
-# and the secure-world helpers that decryption starts expect the permissive
-# recovery, adbd root shell and loop devices TWRP and OrangeFox run with.
-permissive = ["recovery", "adbd", "su", "kernel"]
+# Halcyon's stock recovery policy already keeps the recovery and su domains
+# permissive, as Lineage's does; leave the policy byte-for-byte stock so
+# init loads exactly the policy the kernel and vendor services expect.
+permissive = []
 
 [stock]
 # Halcyon 17.0 Calla Beta build 20261219 recovery, Android 17 (SDK 37), used as the base image.

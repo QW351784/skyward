@@ -426,3 +426,24 @@ Cargo.toml                               13 个核心库启用 opt-level = 3，�
 | 新镜像（dipper） | `skyward-r14-dipper-a17-signed.img` 67,108,864 字节 / SHA-256 `7326f09f16a2da0433b304e4aaa6b6eb3b05fa49b7ffc8a577872e762490ae01`；kernel 28,273,080、压缩 ramdisk 35,811,436；vbmeta offset 64,094,208、size 2,112、algorithm 2、rollback index 1 |
 | 未验证 | 尚未真机刷入验证启动；`lmi` 未用新签名流程重打。 |
 
+
+## 16. 第十五轮：dipper 综合排查与一次修复
+
+第十四轮 `r14` 完整签名版和 `lite` 签名版刷入后仍回 fastboot；不再逐项试错，改为一次排除全部静态可查原因：
+
+- **AVB 公钥不一致（主因）**：所有真机已确认可启动的 dipper recovery（Halcyon 原版、LineageOS 22.2、OrangeFox dipper R11.3）vbmeta 公钥 SHA-1 都是 `2597c218aae470a130f61162feaae70afd97f011`（AOSP RSA4096 testkey）；r13 是未签名（algorithm NONE）、r14 用自建测试密钥，均与 bootloader 已知可接受的结构不同。r15 改用 AOSP testkey 签名，vbmeta 公钥/SHA-256_RSA4096/rollback index 1/location 0 与 Halcyon 原版完全一致。
+- **SELinux 策略保持原样**：进一步核对 Halcyon 原版 sepolicy，`recovery`(type 1192) 与 `su`(type 1583) 本来就在 permissive bitmap 中，无需改写；`devices/dipper.toml` 的 `permissive` 改为空，r15 内嵌 sepolicy 与底包逐字节相同，避免内核/init 加载改动策略的任何风险。
+- **`/dev/block/by-name` 兼容**：Halcyon 的 `init.qcom.recovery.rc` 只在 `on fs` 建立 `/dev/block/bootdevice` 链接，而 Skyward 全局硬编码 `/dev/block/by-name`。在 `recovery()` 最开始新增 `ensure_by_name()`：若 `/dev/block/by-name` 不存在而 `/dev/block/bootdevice/by-name` 存在，立即建立符号链接，保证 BCB、super 挂载、guard、settings 等功能正常。
+- **启动链静态验证**：用 qemu-user 加载 Halcyon 原版 Android 17 的 `/system/bin/linker64` 与全部依赖运行 r15 的 `system/bin/recovery`，程序正常启动；在 chroot 模拟根文件系统中完整跑到字体加载、配置解析、`dipper 0.6.1 recovery up ... asking for Menu`，仅因模拟环境没有 `/dev/dri/card0` 结束。Halcyon 内核为 4.19.325、已内置 `msm_drm`/SDE 与 ST FTS 触屏，真机具备该节点。
+- 仅保留轻量字体 OpenSans 版（与 r14 lite 相同，功能不变），确保镜像大小低于 r14 完整版。
+
+### 16.1 验证（第十五轮）
+
+| 检查 | 结果 |
+|------|------|
+| ARM64 release 主程序 | 12,432,632 字节，SHA-256 `7bca35797e039ed9d24c0911546498a5255a442d3045fc3971d98fdd6dba6263` |
+| r15 dipper 镜像 | `skyward-dipper-a17-r15-fixed.img` 67,108,864 字节 / SHA-256 `8aa529490f9ad90cb24ced2d3598c34a8ffad80b6545bfb9d5ab0deae16e64d1`；kernel 28,273,080、ramdisk 21,849,981、raw end 50,130,944 |
+| AVB | 公钥 SHA-1 `2597c218aae470a130f61162feaae70afd97f011`（与 Halcyon 原版一致）、SHA256_RSA4096、rollback index 1 |
+| 策略/ramdisk | sepolicy 与底包逐字节一致；648 个底包条目 0 丢失，新增 15 个 Skyward 条目 |
+| `skyward-pack` / `skyward-config` 单测 | 12 通过 / 38 通过 |
+| 未验证 | 尚未真机刷入；若仍回 fastboot，下一步必须取 pstore/上次启动日志，不再盲改。 |

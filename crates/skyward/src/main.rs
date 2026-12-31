@@ -887,6 +887,33 @@ fn adopt_installed_version(props: &std::collections::HashMap<String, String>) ->
     Ok(())
 }
 
+/// Make `/dev/block/by-name` available where the bootloader or init linked
+/// the partition names only under `/dev/block/bootdevice/by-name`.
+#[cfg(target_os = "android")]
+fn ensure_by_name() {
+    let by_name = Path::new(skyward_block::BY_NAME);
+    if by_name.exists() {
+        return;
+    }
+    for alt in ["/dev/block/bootdevice/by-name", "/dev/block/platform/soc/by-name"] {
+        if !Path::new(alt).exists() {
+            continue;
+        }
+        if std::fs::symlink_metadata(by_name).is_ok_and(|m| m.file_type().is_symlink()) {
+            let _ = std::fs::remove_file(by_name);
+        }
+        match std::os::unix::fs::symlink(alt, by_name) {
+            Ok(()) => {
+                let _ = skyward_sys::kmsg(&format!("{alt} is linked at {}", skyward_block::BY_NAME));
+                return;
+            }
+            Err(e) => {
+                let _ = skyward_sys::kmsg(&format!("{alt} could not be linked at {}: {e}", skyward_block::BY_NAME));
+            }
+        }
+    }
+}
+
 /// The recovery service. Its own folder is made and its log kept there from
 /// the start. The settings kept are read next, for whether adb is on, and
 /// where it is adb comes up before anything else, so a failure later on
@@ -898,6 +925,11 @@ fn adopt_installed_version(props: &std::collections::HashMap<String, String>) ->
 fn recovery() -> Result<()> {
     use std::os::unix::fs::PermissionsExt;
     let run = || -> Result<()> {
+        // Some stock recovery ramdisks only link the bootdevice's by-name
+        // directory (Halcyon's does), while Skyward reads /dev/block/by-name
+        // throughout; link it before anything asks for a partition.
+        #[cfg(target_os = "android")]
+        ensure_by_name();
         // Open to the programs the recovery runs as other users, the
         // supplicant among them, whatever the umask.
         std::fs::create_dir_all(skyward_sys::RUN).with_context(|| format!("make {}", skyward_sys::RUN))?;
