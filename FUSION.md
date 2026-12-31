@@ -3,10 +3,10 @@
 本文把 TWRP 3.7.1_12、OrangeFox R12.0_10、LR.Team 修改版 TWRP、DFE-NEO / RO2RW、XDA 修改版 Recovery
 与 Skyward Recovery v0.6.1 做对照，并把能在通用 Rust 架构里安全落地的独有功能移植进本 fork。
 
-- 上游基线：`kirklin/skyward` v0.6.1（`99785c2`，2026-12-12）
+- 上游基线：`kirklin/skyward` v0.6.1（`99785c2`，2026-12-12），第十二轮已合入上游 `origin/main` 的 10 个新提交至 `0fce28d`（2026-12-26）
 - 本仓库：`QW351784/skyward`，分支 `fusion`
-- 主机测试：`skyward-ui` **558 通过 / 0 失败**，`skyward` 23、`skyward-block` 54、`skyward-vab` 16、`skyward-lp` 19、`skyward-crypto` 58、`skyward-install` 205、`skyward-pack` 12 通过；主机与 Android 目标严格 clippy 零警告。
-- 构建：GitHub Actions 仍为 disabled，本轮只在云主机本地重建 `dipper`（小米 8）与 `lmi`（Redmi K30 Pro）两个镜像（第十一轮代码提交 `ed7ad43`）。
+- 主机测试：`skyward-ui` **561 通过 / 0 失败**，`skyward` 26、`skyward-crypto` 60 通过（第十二轮重跑）；`skyward-block` 54、`skyward-vab` 16、`skyward-lp` 19、`skyward-install` 205、`skyward-pack` 12 沿用既有结果；主机与 Android 目标严格 clippy 零警告。
+- 构建：GitHub Actions 仍为 disabled，本轮只在云主机本地重建 `dipper`（小米 8）与 `lmi`（Redmi K30 Pro）两个镜像（第十二轮代码提交 `6eaaf2a`）。
 
 ## 1. 对照矩阵
 
@@ -355,3 +355,35 @@ Cargo.toml                               13 个核心库启用 opt-level = 3，�
 | 镜像（代码提交 `ed7ad43`） | dipper `.img` 67,108,864 字节 / SHA-256 `21ac1168b100138086d1c543582f2953347e472183635ede6cad5062457275d1`；lmi `.img` 134,217,728 字节 / SHA-256 `3937bc3bb2ade676e0667501a6b302bb83aa951d6215d6297d8bb138587bf635`；两镜像内嵌 `system/bin/recovery` 回读 SHA-256 均为 `07be891e1a09ed01eaaeb4b11b7efbb388df6bc38dfa724ddf6b14d0d7b5688f` |
 | 交付压缩包 | dipper `skyward-ed7ad43-dipper-lineage-22.2-20261219.zip` 50,851,173 字节 / SHA-256 `786a89284250ff5455a3b751bc72d052bb63740e101d911c2bc1162e5428c1d5`；lmi `skyward-ed7ad43-lmi-lineage-23.2-20261223.zip` 58,535,581 字节 / SHA-256 `8d32f89c247a7fa4da4b1d00c8e240431b2556d4bba48ccf2ca43dbb9784744a`；`unzip -tq` 均无错误 |
 | 未验证 | 本功能通过主机单测、Android clippy 与本地镜像打包验证；尚未在真机上实际读取存储字体、切换自定义字体与重启回退，真机验收前不宣称已实机通过 |
+
+## 13. 第十二轮：三款最新版核查与合入（Skyward 上游 / OrangeFox / TWRP）
+
+本轮按「Skyward 主体 + TWRP / OrangeFox 独有功能」的既有方向，核查三款的最新更新并把能安全落地的部分合入 `fusion`：
+
+### 13.1 三款核查结论
+
+| 项目 | 核查结果（2026-12-31） | 处理 |
+|------|------------------------|------|
+| Skyward 上游 `kirklin/skyward` | `origin/main` 从 `99785c2` 前进到 `0fce28d`（2026-12-26），共 **10 个新提交**：多用户锁定保护修复、备份属性换行修复、pudding/annibale/popsicle（小米 17 系列）设备修复、CLI 启动 `recovery` 子命令修复、字体字形覆盖溢出修复、init 脚本 `//` 与 `/* */` 注释解析、模块依赖多来源查找、安装时统计已打开的库所在分区占用 | 全部 `git merge --no-ff` 合入；`main.rs` 与 `ui.rs` 两处冲突手工合并，保留 fusion 的安装 CLI、离页计时与上游 haptic/touch-resume 逻辑 |
+| OrangeFox Recovery | 官网 peridot 最新仍为 **R12.0_10**（2026-12-15）；更新日志包含 Android 17 QPR2 合成密码 v4 解密、USB OTG 配置通道（CC）切换、zstd 源码构建等。源码主线 `fox_12.1` / `fox_16.0` 最新提交到 2026-12-26（锁定用户 FBE 备份保护、MTP 日期字符串、存储/侧载/ORS 修复等） | 移植 **合成密码 v4 解密** 与 **OTG CC 切换**；FBE 锁定用户备份与 MTP 日期两项核对后 Skyward 已有等价实现（`skyward-backup::archive` 的 `Keyed::Closed` 跳过与 `skyward-mtp` 的字符串日期），不重复引入 |
+| TWRP 官方 `TeamWin/android_bootable_recovery` | 官方分支仍停在 `android-14.1`，最新提交 `426b7477`（2025-09-08）；没有 `android-15/16/17` 官方分支或 3.7.1_12 之后的新官方版本标签；第三方 Android 16/17 构建仍以 3.7.1 为底、多为机型补丁 | 官方无新通用源码可合入；此前已移植的第三方 TWRP 功能（队列、AVB、super 扩容、备份校验等 22 项）保持不动 |
+
+### 13.2 新增功能 #23–#24
+
+| # | 功能 | 来源 | 实现位置 | 说明 |
+|---|------|------|----------|------|
+| 23 | **Android 17 QPR2 合成密码 v4 解密** | OrangeFox R12.0_10 peridot 更新日志 / `OrangeFox/system/vold@ed212cd`，并对照 AOSP `b1df8c1a6074` 的 v4 提交 | `skyward-crypto/src/user.rs::{blob_layout,derived,file_secret,secret_gatekeeper_password}`；`skyward-crypto/src/data.rs::open_user_files` | `spblob` 现在读取 layout 3（Android 14–16，HMAC-SHA256）与 layout 4（Android 17 QPR2，HMAC-SHA512 取前 32 字节）：v4 的 synthetic password 按原始 64 字节使用而不是 128 字符十六进制，`fbe-key` 与 `sp-gk-authentication` 两个子密钥都改用 HMAC-SHA512 SP800-108。使用 AOSP `SyntheticPasswordTests` 的 v3/v4 已知向量做单测（v4 fbe-key `0d1dd533…c6d8`、gk `88f8e32c…ff84`）。旧版 layout 1/2 与未知 layout 仍拒绝。未实现 escrow 重建与 keystore-password，因为 Skyward 的解锁路径不需要它们。 |
+| 24 | **USB OTG 配置通道（CC）切换自动启用** | OrangeFox R12.0_10 peridot `014c054`「Enable USB configuration channel toggling」 | `skyward/src/main.rs::{OTG_CC_TOGGLE_PATHS,enable_otg_cc_toggle,enable_otg_cc_toggle_at}`，`bring_up` 加载模块后调用 | 启动时若 `/sys/class/qcom-battery/cc_toggle` 或 `/sys/class/power_supply/battery/cc_toggle` 存在，就写入 `1` 打开 CC toggling；没有该节点的旧机型（如 dipper/lmi）自动跳过，写入失败只记 kmsg，不阻断启动。带单测验证只写已存在节点、不创建缺失节点。 |
+
+### 13.3 验证（第十二轮）
+
+| 检查 | 结果 |
+|------|------|
+| 主机 `skyward-ui` 单测 | **561 通过 / 0 失败**（合入上游后字体/页面/计时测试全绿） |
+| 主机 `skyward` 主程序单测 | **26 通过 / 0 失败**（含新增 OTG CC 节点写入测试与上游 `starts_as_recovery` 测试） |
+| 主机 `skyward-crypto` 单测 | **60 通过 / 0 失败**（新增 Android 17 QPR2 v4 已知向量与 layout 校验） |
+| 严格 clippy | 主机 `cargo clippy --locked --offline --workspace --all-targets -- -D warnings` 与 Android `cargo ndk ... clippy --workspace --all-targets -- -D warnings` 均零警告 |
+| ARM64 release 主程序 | **12,432,120 字节**，SHA-256 `e98ecd473b0ced97809be04ae7985aeb8c1600bc106df14227028f1142db3bb1`（较第十一轮 12,379,136 增加 52,984 字节，主要来自上游 10 个提交） |
+| 镜像（代码提交 `6eaaf2a`） | dipper `skyward-dipper-r12.img` 67,108,864 字节 / SHA-256 `d51c83a97c3f29ca10ef8fae9d3c572fded8fb78ba04da9d0e1f0de99c1451aa`，压缩 ramdisk 34,263,606；lmi `skyward-lmi-r12.img` 134,217,728 字节 / SHA-256 `f777f57903d97d91128ef8bb182e2f7185eb5c1c945b41f5b392d4005fff7ad5`，压缩 ramdisk 34,716,120；两镜像内嵌 `system/bin/recovery` 回读均是 `e98ecd47…bb1` |
+| 交付压缩包（`skyward-fusion-build/round12-delivery/`） | dipper `skyward-6eaaf2a-dipper-lineage-22.2-20261219.zip` 50,780,908 字节 / SHA-256 `457091d1247dce3bd2041cbf885daa2bc1aed633d92d7fcbc84e2c5ad096a14d`；lmi `skyward-6eaaf2a-lmi-lineage-23.2-20261223.zip` 58,477,077 字节 / SHA-256 `3dac64b2348a8e73ecc6ffb276067735c0bc44b621784fbca27b65d86ee41d72`；`unzip -tq` 均无错误 |
+| 未验证 | 合成密码 v4 仅有 AOSP 已知向量单测与编译/打包验证，没有 Android 17 QPR2 真机加密数据可测；OTG CC 切换没有 peridot 或 OTG 配件可实测；三款更新均未做真机验收，不宣称实机通过 |
